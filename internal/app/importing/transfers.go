@@ -177,6 +177,7 @@ func (b *builder) archivedCandidates(ctx context.Context) ([]domain.TransferCand
 		}
 		out = append(out, domain.TransferCandidate{
 			Reference: "tx:" + strconv.FormatInt(int64(t.ID), 10), AccountID: t.AccountID, Date: t.Date, Amount: t.Amount,
+			CounterpartyIBAN: t.CounterpartyIBAN,
 		})
 	}
 	return out, nil

@@ -82,6 +82,8 @@ type Transaction struct {
 	Original        *Money // amount and currency as stated by the source, nil when none
 	Raw             string // source record as JSON text, empty when none
 	CategoryHint    string // category hint of the source, seen only by the rules' hint conditions
+	// CounterpartyIBAN is the IBAN of the other party as stated by the source, used to pair transfers.
+	CounterpartyIBAN string
 }
 
 // NewTransaction validates t and returns it with text fields trimmed.

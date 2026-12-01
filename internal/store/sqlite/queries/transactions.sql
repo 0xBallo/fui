@@ -22,7 +22,8 @@ INSERT INTO transactions (
     original_amount_minor,
     original_currency,
     raw,
-    category_hint
+    category_hint,
+    counterparty_iban
 )
 VALUES (
     @account_id,
@@ -47,7 +48,8 @@ VALUES (
     @original_amount_minor,
     @original_currency,
     @raw,
-    @category_hint
+    @category_hint,
+    @counterparty_iban
 )
 RETURNING
     *;
@@ -78,6 +80,7 @@ SET
     original_currency = @original_currency,
     raw = @raw,
     category_hint = @category_hint,
+    counterparty_iban = @counterparty_iban,
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 WHERE id = @id;
 

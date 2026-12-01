@@ -394,8 +394,13 @@ func newAccount(rec fuiproto.AccountRecord, cur domain.Currency, openedOn domain
 	if err != nil {
 		return domain.Account{}, fmt.Errorf("opening balance: %w", err)
 	}
+	// An IBAN that does not parse is not stored: it must not stop the whole import.
+	iban, err := domain.ParseIBAN(rec.IBAN)
+	if err != nil {
+		iban = ""
+	}
 	a, err := domain.NewAccount(domain.Account{
-		Name: rec.Name, Kind: kind, Currency: cur, OpeningBalance: opening, OpenedOn: openedOn,
+		Name: rec.Name, Kind: kind, Currency: cur, OpeningBalance: opening, OpenedOn: openedOn, IBAN: iban,
 	})
 	if err != nil {
 		return domain.Account{}, fmt.Errorf("account: %w", err)

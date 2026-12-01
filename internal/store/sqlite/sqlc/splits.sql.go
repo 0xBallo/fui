@@ -44,7 +44,7 @@ func (q *Queries) ClearTransactionSplits(ctx context.Context, transactionID int6
 
 const listTransactionsWithSplitsForReport = `-- name: ListTransactionsWithSplitsForReport :many
 SELECT
-    t.id, t.account_id, t.date, t.operation_date, t.value_date, t.amount_minor, t.currency, t.payee_id, t.description, t.category_id, t.notes, t.status, t.kind, t.external_id, t.fingerprint, t.import_batch_id, t.transfer_group_id, t.created_at, t.updated_at, t.search_text, t.recurrence_id, t.due_date, t.original_amount_minor, t.original_currency, t.raw, t.category_hint,
+    t.id, t.account_id, t.date, t.operation_date, t.value_date, t.amount_minor, t.currency, t.payee_id, t.description, t.category_id, t.notes, t.status, t.kind, t.external_id, t.fingerprint, t.import_batch_id, t.transfer_group_id, t.created_at, t.updated_at, t.search_text, t.recurrence_id, t.due_date, t.original_amount_minor, t.original_currency, t.raw, t.category_hint, t.counterparty_iban,
     s.category_id AS split_category_id,
     s.amount_minor AS split_amount_minor
 FROM transactions AS t
@@ -103,6 +103,7 @@ func (q *Queries) ListTransactionsWithSplitsForReport(ctx context.Context, arg L
 			&i.Transaction.OriginalCurrency,
 			&i.Transaction.Raw,
 			&i.Transaction.CategoryHint,
+			&i.Transaction.CounterpartyIban,
 			&i.SplitCategoryID,
 			&i.SplitAmountMinor,
 		); err != nil {

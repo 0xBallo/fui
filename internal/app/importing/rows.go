@@ -293,6 +293,9 @@ func convert(rec *fuiproto.TransactionRecord, info *acctInfo) (domain.Transactio
 		t.Original = &om
 	}
 	t.CategoryHint = strings.TrimSpace(rec.CategoryHint)
+	if iban, err := domain.ParseIBAN(rec.CounterpartyIBAN); err == nil {
+		t.CounterpartyIBAN = iban
+	}
 	if t.Raw, err = compactRaw(rec.Raw); err != nil {
 		return domain.Transaction{}, err
 	}
@@ -643,14 +646,15 @@ func (b *builder) checkStatementBalance(ctx context.Context, bal fuiproto.Balanc
 }
 
 // refreshBalanceMismatches recomputes BalanceMismatches from BalanceChecks and the rows that are
-// currently included, so toggling a row keeps the preview coherent.
+// currently included, so toggling a row keeps the preview coherent. Pending rows are left out:
+// the bank's statement balance does not include them.
 func (p *ImportPlan) refreshBalanceMismatches() {
 	p.BalanceMismatches = nil
 	for _, c := range p.BalanceChecks {
 		computed := c.Base
 		for _, row := range p.Rows {
 			if row.AccountRef == c.AccountRef && row.Include && row.Class != domain.DedupDuplicate &&
-				row.ConfirmsPending == 0 && !row.Tx.Date.After(c.Date) {
+				row.ConfirmsPending == 0 && row.Tx.Status != domain.StatusPending && !row.Tx.Date.After(c.Date) {
 				computed += row.Tx.Amount.Minor()
 			}
 		}

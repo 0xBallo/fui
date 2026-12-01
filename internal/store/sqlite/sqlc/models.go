@@ -341,6 +341,7 @@ type Transaction struct {
 	OriginalCurrency    sql.NullString
 	Raw                 sql.NullString
 	CategoryHint        sql.NullString
+	CounterpartyIban    sql.NullString
 }
 
 type TransactionSplit struct {

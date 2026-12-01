@@ -25,7 +25,7 @@ func (q *Queries) DeleteTransaction(ctx context.Context, id int64) (int64, error
 
 const getTransaction = `-- name: GetTransaction :one
 SELECT
-    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint
+    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint, counterparty_iban
 FROM transactions
 WHERE id = ?1
 `
@@ -60,6 +60,7 @@ func (q *Queries) GetTransaction(ctx context.Context, id int64) (Transaction, er
 		&i.OriginalCurrency,
 		&i.Raw,
 		&i.CategoryHint,
+		&i.CounterpartyIban,
 	)
 	return i, err
 }
@@ -88,7 +89,8 @@ INSERT INTO transactions (
     original_amount_minor,
     original_currency,
     raw,
-    category_hint
+    category_hint,
+    counterparty_iban
 )
 VALUES (
     ?1,
@@ -113,10 +115,11 @@ VALUES (
     ?20,
     ?21,
     ?22,
-    ?23
+    ?23,
+    ?24
 )
 RETURNING
-    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint
+    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint, counterparty_iban
 `
 
 type InsertTransactionParams struct {
@@ -143,6 +146,7 @@ type InsertTransactionParams struct {
 	OriginalCurrency    sql.NullString
 	Raw                 sql.NullString
 	CategoryHint        sql.NullString
+	CounterpartyIban    sql.NullString
 }
 
 func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionParams) (Transaction, error) {
@@ -170,6 +174,7 @@ func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionPa
 		arg.OriginalCurrency,
 		arg.Raw,
 		arg.CategoryHint,
+		arg.CounterpartyIban,
 	)
 	var i Transaction
 	err := row.Scan(
@@ -199,13 +204,14 @@ func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionPa
 		&i.OriginalCurrency,
 		&i.Raw,
 		&i.CategoryHint,
+		&i.CounterpartyIban,
 	)
 	return i, err
 }
 
 const listTransactions = `-- name: ListTransactions :many
 SELECT
-    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint
+    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint, counterparty_iban
 FROM transactions
 WHERE (?1 = '' OR date >= ?1)
     AND (?2 = '' OR date <= ?2)
@@ -346,6 +352,7 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 			&i.OriginalCurrency,
 			&i.Raw,
 			&i.CategoryHint,
+			&i.CounterpartyIban,
 		); err != nil {
 			return nil, err
 		}
@@ -362,7 +369,7 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 
 const listTransactionsForReport = `-- name: ListTransactionsForReport :many
 SELECT
-    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint
+    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint, counterparty_iban
 FROM transactions
 WHERE date >= ?1
     AND date <= ?2
@@ -412,6 +419,7 @@ func (q *Queries) ListTransactionsForReport(ctx context.Context, arg ListTransac
 			&i.OriginalCurrency,
 			&i.Raw,
 			&i.CategoryHint,
+			&i.CounterpartyIban,
 		); err != nil {
 			return nil, err
 		}
@@ -447,7 +455,7 @@ func (q *Queries) SumTransactionsUpTo(ctx context.Context, arg SumTransactionsUp
 
 const transactionsByExternalID = `-- name: TransactionsByExternalID :many
 SELECT
-    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint
+    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint, counterparty_iban
 FROM transactions
 WHERE account_id = ?1
     AND external_id = ?2
@@ -495,6 +503,7 @@ func (q *Queries) TransactionsByExternalID(ctx context.Context, arg Transactions
 			&i.OriginalCurrency,
 			&i.Raw,
 			&i.CategoryHint,
+			&i.CounterpartyIban,
 		); err != nil {
 			return nil, err
 		}
@@ -511,7 +520,7 @@ func (q *Queries) TransactionsByExternalID(ctx context.Context, arg Transactions
 
 const transactionsByFingerprint = `-- name: TransactionsByFingerprint :many
 SELECT
-    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint
+    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint, counterparty_iban
 FROM transactions
 WHERE fingerprint = ?1
 ORDER BY id
@@ -553,6 +562,7 @@ func (q *Queries) TransactionsByFingerprint(ctx context.Context, fingerprint str
 			&i.OriginalCurrency,
 			&i.Raw,
 			&i.CategoryHint,
+			&i.CounterpartyIban,
 		); err != nil {
 			return nil, err
 		}
@@ -569,7 +579,7 @@ func (q *Queries) TransactionsByFingerprint(ctx context.Context, fingerprint str
 
 const transactionsByTransferGroup = `-- name: TransactionsByTransferGroup :many
 SELECT
-    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint
+    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint, counterparty_iban
 FROM transactions
 WHERE transfer_group_id = ?1
 ORDER BY id
@@ -611,6 +621,7 @@ func (q *Queries) TransactionsByTransferGroup(ctx context.Context, transferGroup
 			&i.OriginalCurrency,
 			&i.Raw,
 			&i.CategoryHint,
+			&i.CounterpartyIban,
 		); err != nil {
 			return nil, err
 		}
@@ -627,7 +638,7 @@ func (q *Queries) TransactionsByTransferGroup(ctx context.Context, transferGroup
 
 const transactionsNearAmount = `-- name: TransactionsNearAmount :many
 SELECT
-    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint
+    id, account_id, date, operation_date, value_date, amount_minor, currency, payee_id, description, category_id, notes, status, kind, external_id, fingerprint, import_batch_id, transfer_group_id, created_at, updated_at, search_text, recurrence_id, due_date, original_amount_minor, original_currency, raw, category_hint, counterparty_iban
 FROM transactions
 WHERE account_id = ?1
     AND amount_minor = ?2
@@ -684,6 +695,7 @@ func (q *Queries) TransactionsNearAmount(ctx context.Context, arg TransactionsNe
 			&i.OriginalCurrency,
 			&i.Raw,
 			&i.CategoryHint,
+			&i.CounterpartyIban,
 		); err != nil {
 			return nil, err
 		}
@@ -724,8 +736,9 @@ SET
     original_currency = ?21,
     raw = ?22,
     category_hint = ?23,
+    counterparty_iban = ?24,
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-WHERE id = ?24
+WHERE id = ?25
 `
 
 type UpdateTransactionParams struct {
@@ -752,6 +765,7 @@ type UpdateTransactionParams struct {
 	OriginalCurrency    sql.NullString
 	Raw                 sql.NullString
 	CategoryHint        sql.NullString
+	CounterpartyIban    sql.NullString
 	ID                  int64
 }
 
@@ -780,6 +794,7 @@ func (q *Queries) UpdateTransaction(ctx context.Context, arg UpdateTransactionPa
 		arg.OriginalCurrency,
 		arg.Raw,
 		arg.CategoryHint,
+		arg.CounterpartyIban,
 		arg.ID,
 	)
 	if err != nil {

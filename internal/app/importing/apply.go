@@ -36,6 +36,8 @@ type ImportResult struct {
 	BackupPath            string
 	// Warnings lists what the apply skipped, e.g. records of modules left disabled.
 	Warnings []RowWarning
+	// Errors lists the records of the source the plan could not import, which the apply left out.
+	Errors []RowError
 }
 
 // ApplyOptions tunes ApplyImportWith.
@@ -81,13 +83,13 @@ func (s *Service) ApplyImportWith(ctx context.Context, p ImportPlan, opts ApplyO
 		return ImportResult{}, err
 	}
 	if p.Counts().Included == 0 && !p.hasLoanWrites(opts.EnableModules) {
-		return ImportResult{Warnings: append(slices.Clone(p.LoanWarnings), loanWarnings(p.ModuleRecords, opts.EnableModules)...)}, nil
+		return ImportResult{Errors: p.Errors, Warnings: append(slices.Clone(p.LoanWarnings), loanWarnings(p.ModuleRecords, opts.EnableModules)...)}, nil
 	}
 	path, err := s.backup.Backup(ctx, app.BackupReasonImport)
 	if err != nil {
 		return ImportResult{}, fmt.Errorf("backup before import: %w", err)
 	}
-	res := ImportResult{BackupPath: path}
+	res := ImportResult{BackupPath: path, Errors: p.Errors}
 	if len(enable.Added) > 0 {
 		if err := app.New(s.store, s.clock, s.backup, app.Config{}).ApplyEnableModule(ctx, opts.ModuleWriter, enable); err != nil {
 			return ImportResult{}, fmt.Errorf("enable modules: %w", err)
