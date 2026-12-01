@@ -72,7 +72,7 @@ modules.
 | `fui kpi networth [--at DATE]` | Net worth with its components |
 | `fui insights [--dismiss KEY\|--accept KEY]`, `fui report compare --a P --b P` | Automatic analyses and period comparison (module `analytics`) |
 | `fui simulate investment / pac / cashflow / save / list / compare / rm` | What-if scenarios; never write transactions; `cashflow` accepts `--account` (module `simulations`) |
-| `fui undo` | Revert the last undoable write: tx add/edit/rm, transfer, split, categorize, tag/untag, `rule apply`, recurring/loan confirm (also key `u` in the TUI); preview first |
+| `fui undo` | Revert the last undoable write: tx add/edit/rm, transfer, split, categorize, tag/untag, `rule apply`, recurring/loan confirm; after an invest/security/budget write it refuses as not undoable (also key `u` in the TUI); preview first |
 | `fui backup` / `fui restore FILE --yes [--with-config]` | Back up the archive, or restore from a backup (`.db`) or a dump (`dump.json` from `fui export --all`); `--with-config` also restores the config |
 | `fui reset [--keep-settings]` | Reset the archive to its initial state (a backup is taken first) |
 | `fui config get/set KEY [VALUE]` | Read or change configuration |

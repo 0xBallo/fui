@@ -94,8 +94,16 @@ func (s *Service) date(in string) (domain.Date, error) {
 	return d, nil
 }
 
+// write runs fn in one transaction and journals an undo barrier after it: these writes are not
+// undoable, and "fui undo" must not silently revert an older operation instead.
 func (s *Service) write(ctx context.Context, fn func(app.Repos) error) error {
-	if err := s.store.WithTx(ctx, fn); err != nil {
+	err := s.store.WithTx(ctx, func(r app.Repos) error {
+		if err := fn(r); err != nil {
+			return err
+		}
+		return app.JournalBarrier(ctx, r, s.clock, "invest")
+	})
+	if err != nil {
 		return fmt.Errorf("apply: %w", err)
 	}
 	return nil
