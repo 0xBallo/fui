@@ -22,8 +22,10 @@ exec fui rule edit groceries --priority 5 --disable
 exec fui rule rm groceries --yes
 
 # Reconcile: a wrong statement balance does not close, the right one does.
-exec fui reconcile Checking --balance 1,00 --date 2026-01-15 --yes
+exec fui reconcile Checking --balance 1,00 --date 2026-01-15
 stdout 'DIFFERENCE'
 ! stdout 'Reconciliation closed'
+! exec fui reconcile Checking --balance 1,00 --date 2026-01-15 --yes
+stderr 'cannot close reconciliation'
 exec fui reconcile Checking --balance 988,00 --date 2026-01-15 --yes
 stdout 'Reconciliation closed'
