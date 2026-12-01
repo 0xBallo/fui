@@ -21,10 +21,11 @@ stdout 'manual\.db'
 exists $XDG_DATA_HOME/fui/backups/fui-20260115-000000-manual.db
 
 # export --all writes every transaction in the per-entity files
-exec fui export --all --output rp
+exec fui export --all --format csv --output rp
 grep 'Amazon order' rp/transactions.csv
 grep 'Coffee' rp/transactions.csv
-exec fui export --all --format json --output rpj
+exec fui export --all --output rpj
+exists rpj/dump.json
 grep 'Amazon order' rpj/transactions.json
 
 # undo does not skip over a later non-journaled write
