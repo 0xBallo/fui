@@ -96,20 +96,21 @@ func TestSpendingFilters(t *testing.T) {
 		filter app.ListTxRequest
 		want   int64
 	}{
-		{"none", app.ListTxRequest{}, 3_000 + 2_000 + 50_000 + 1_000 + 700},
+		{"none", app.ListTxRequest{}, 3_000 + 2_000 + 50_000 + 1_000},
 		{"account", app.ListTxRequest{Accounts: []string{"Savings"}}, 50_000},
 		{"category", app.ListTxRequest{Categories: []string{"Food"}}, 3_000 + 600},
 		{"category by split row only", app.ListTxRequest{Categories: []string{"Fun"}}, 2_000 + 400},
-		{"uncategorized", app.ListTxRequest{Uncategorized: true}, 700},
+		{"uncategorized", app.ListTxRequest{Uncategorized: true}, 0},
+		{"uncategorized pending", app.ListTxRequest{Uncategorized: true, Statuses: []string{"pending"}}, 700},
 		{"tag", app.ListTxRequest{Tags: []string{"trip"}}, 3_000 + 2_000},
 		{"tags or", app.ListTxRequest{Tags: []string{"work", "trip"}}, 3_000 + 2_000},
 		{"payee", app.ListTxRequest{Payees: []string{"Grocer"}}, 3_000 + 1_000},
 		{"min amount", app.ListTxRequest{MinAmount: "25"}, 3_000 + 50_000},
-		{"max amount", app.ListTxRequest{MaxAmount: "10", Accounts: []string{"Main"}}, 700 + 1_000},
+		{"max amount", app.ListTxRequest{MaxAmount: "10", Accounts: []string{"Main"}}, 1_000},
 		{"status", app.ListTxRequest{Statuses: []string{"pending"}}, 700},
 		{"kind transfer stays excluded", app.ListTxRequest{Kinds: []string{"transfer"}}, 0},
 		{"text", app.ListTxRequest{Text: "weekly"}, 3_000},
-		{"period fields ignored", app.ListTxRequest{From: "2020-01-01", To: "2020-01-02"}, 3_000 + 2_000 + 50_000 + 1_000 + 700},
+		{"period fields ignored", app.ListTxRequest{From: "2020-01-01", To: "2020-01-02"}, 3_000 + 2_000 + 50_000 + 1_000},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -138,13 +139,13 @@ func TestSpendingGroups(t *testing.T) {
 		by   domain.ReportGroup
 		want map[string]int64
 	}{
-		{"", map[string]int64{"Rent": 50_000, "Food": 3_600, "Fun": 2_400, "Uncategorized": 700}},
-		{domain.GroupCategory, map[string]int64{"Rent": 50_000, "Food": 3_600, "Fun": 2_400, "Uncategorized": 700}},
-		{domain.GroupPayee, map[string]int64{"(no payee)": 50_700, "Grocer": 4_000, "Cafe": 2_000}},
-		{domain.GroupAccount, map[string]int64{"Main": 6_700, "Savings": 50_000}},
-		{domain.GroupTag, map[string]int64{"trip": 5_000, "work": 2_000, "untagged": 51_700}},
-		{domain.GroupMonth, map[string]int64{"2026-03-01": 56_700}},
-		{domain.GroupYear, map[string]int64{"2026-03-01": 56_700}},
+		{"", map[string]int64{"Rent": 50_000, "Food": 3_600, "Fun": 2_400}},
+		{domain.GroupCategory, map[string]int64{"Rent": 50_000, "Food": 3_600, "Fun": 2_400}},
+		{domain.GroupPayee, map[string]int64{"(no payee)": 50_000, "Grocer": 4_000, "Cafe": 2_000}},
+		{domain.GroupAccount, map[string]int64{"Main": 6_000, "Savings": 50_000}},
+		{domain.GroupTag, map[string]int64{"trip": 5_000, "work": 2_000, "untagged": 51_000}},
+		{domain.GroupMonth, map[string]int64{"2026-03-01": 56_000}},
+		{domain.GroupYear, map[string]int64{"2026-03-01": 56_000}},
 	}
 	for _, tc := range tests {
 		t.Run(string(tc.by), func(t *testing.T) {
@@ -152,8 +153,8 @@ func TestSpendingGroups(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if res.Total.Minor != 56_700 || res.Total.Currency != "EUR" {
-				t.Errorf("total = %v, want 56700 EUR", res.Total)
+			if res.Total.Minor != 56_000 || res.Total.Currency != "EUR" {
+				t.Errorf("total = %v, want 56000 EUR", res.Total)
 			}
 			if diff := cmp.Diff(tc.want, rowsOf(res)); diff != "" {
 				t.Errorf("rows (-want +got):\n%s", diff)
@@ -200,19 +201,19 @@ func TestCashFlowGroups(t *testing.T) {
 		t.Fatalf("default grouping = %q with %d rows, want month with 1", res.GroupBy, len(res.Rows))
 	}
 	row := res.Rows[0]
-	// inflow: salary 1000.00 + refund 5.00; outflow: 30+20+500+10+7 (transfer left out)
-	if row.Inflow.Minor != 100_500 || row.Outflow.Minor != 56_700 || row.Total.Minor != 43_800 || res.Total.Minor != 43_800 {
+	// inflow: salary 1000.00 + refund 5.00; outflow: 30+20+500+10 (transfer left out, 7.00 pending not settled)
+	if row.Inflow.Minor != 100_500 || row.Outflow.Minor != 56_000 || row.Total.Minor != 44_500 || res.Total.Minor != 44_500 {
 		t.Errorf("month row = in %v out %v net %v total %v", row.Inflow, row.Outflow, row.Total, res.Total)
 	}
 	byCat, err := f.svc.CashFlow(ctx, reporting.ReportRequest{Period: s.march, GroupBy: domain.GroupCategory})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int64{"Rent": -50_000, "Uncategorized": 100_000 - 700, "Food": -3_600, "Fun": -2_400 + 500}
+	want := map[string]int64{"Rent": -50_000, "Uncategorized": 100_000, "Food": -3_600, "Fun": -2_400 + 500}
 	if diff := cmp.Diff(want, rowsOf(byCat)); diff != "" {
 		t.Errorf("by category (-want +got):\n%s", diff)
 	}
-	if byCat.Total.Minor != 43_800 {
+	if byCat.Total.Minor != 44_500 {
 		t.Errorf("total = %d", byCat.Total.Minor)
 	}
 	tagged, err := f.svc.CashFlow(ctx, reporting.ReportRequest{Period: s.march, GroupBy: domain.GroupTag})

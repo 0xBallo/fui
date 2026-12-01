@@ -39,8 +39,8 @@ func ParseRate(s string) (domain.Rate, error) {
 	return r, nil
 }
 
-// SetFXRateRequest sets the rate of Currency on Date (empty = today): one unit of Currency is
-// worth Rate units of the base currency.
+// SetFXRateRequest sets the rate of Currency on Date (empty = today): one unit of the base
+// currency is worth Rate units of Currency (EUR base, "USD 1.0842" = 1 EUR is 1.0842 USD).
 type SetFXRateRequest struct {
 	Currency string
 	Date     string
@@ -97,7 +97,7 @@ func (s *Service) PlanSetFXRate(ctx context.Context, req SetFXRateRequest) (SetF
 	}
 	ch := Change{
 		Op: op, Entity: EntityFXRate,
-		Summary: fmt.Sprintf("%s fx rate 1 %s = %s %s on %s", op, cur, formatRate(rate), s.cfg.BaseCurrency, date),
+		Summary: fmt.Sprintf("%s fx rate 1 %s = %s %s on %s", op, s.cfg.BaseCurrency, formatRate(rate), cur, date),
 		Fields: map[string]any{
 			"currency": cur.Code(), "date": date.String(), "rate": rate.Scaled(), "base_currency": s.cfg.BaseCurrency.Code(),
 		},
@@ -160,7 +160,8 @@ func (s *Service) needBase() error {
 	return nil
 }
 
-// rateOn returns the rate of cur valid on date; the base currency is worth exactly 1.
+// rateOn returns the rate of cur valid on date (units of cur per one base unit); the base
+// currency is exactly 1.
 func (s *Service) rateOn(ctx context.Context, r Repos, cur domain.Currency, date domain.Date) (domain.Rate, error) {
 	if err := s.needBase(); err != nil {
 		return 0, err
@@ -189,7 +190,7 @@ func missingRates(cs []domain.Currency, date domain.Date) error {
 }
 
 // convertVia converts m into currency to through the base currency, rounding once:
-// to = m × from / toRate, where from and toRate are the base value of one unit of each currency.
+// to = m × toRate / from, where from and toRate are the units of each currency per one base unit.
 func convertVia(m domain.Money, to domain.Currency, from, toRate domain.Rate) (domain.Money, error) {
 	num := new(big.Int).Mul(big.NewInt(m.Minor()), big.NewInt(from.Scaled()))
 	num.Mul(num, pow10(to.Decimals()))
@@ -259,6 +260,9 @@ func (s *Service) NetWorth(ctx context.Context, req NetWorthRequest) (NetWorth, 
 		}
 		var missing []domain.Currency
 		for _, a := range accts {
+			if !AccountKindEnabled(s.cfg.Modules, a.Kind) {
+				continue
+			}
 			line, err := s.netWorthLine(ctx, r, a, at)
 			if errors.Is(err, ErrRateMissing) {
 				if !slices.Contains(missing, a.Currency) {
@@ -287,11 +291,16 @@ func (s *Service) netWorthLine(ctx context.Context, r Repos, a domain.Account, a
 	if err != nil {
 		return NetWorthLine{}, err
 	}
+	if at.Before(a.OpenedOn) { // not opened yet: its opening balance does not exist at this date
+		if bal, err = domain.NewMoney(0, a.Currency); err != nil {
+			return NetWorthLine{}, err
+		}
+	}
 	rate, err := s.rateOn(ctx, r, a.Currency, at)
 	if err != nil {
 		return NetWorthLine{}, err
 	}
-	conv, err := domain.Convert(bal, rate, s.cfg.BaseCurrency)
+	conv, err := domain.ConvertToBase(bal, rate, s.cfg.BaseCurrency)
 	if err != nil {
 		return NetWorthLine{}, fmt.Errorf("convert %q: %w", a.Name, err)
 	}

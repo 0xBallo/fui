@@ -95,7 +95,7 @@ func (a *Analytics) compareRows(ctx context.Context, r app.Repos, filter app.Lis
 		return nil, err
 	}
 	rows, err := a.reportRows(ctx, r, ReportRequest{Filter: filter}, p, rowOptions{
-		defaultStatuses: []domain.TxStatus{domain.StatusBooked, domain.StatusReconciled},
+		defaultStatuses: settledStatuses,
 	})
 	if err != nil {
 		return nil, err

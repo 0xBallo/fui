@@ -36,14 +36,14 @@ func TestTxTotals(t *testing.T) {
 	t.Run("foreign currency converted at its date", func(t *testing.T) {
 		e := newEnv(t)
 		e.account(t, "Usd", "checking", "USD", "0")
-		e.setRate(t, "USD", "2026-10-01", "0.9")
-		e.setRate(t, "USD", "2026-11-05", "0.8")
+		e.setRate(t, "USD", "2026-10-01", "1.25")
+		e.setRate(t, "USD", "2026-11-05", "2")
 		e.tx(t, app.AddTxRequest{Account: "Usd", Amount: "100", Date: "2026-11-01"})
 		e.tx(t, app.AddTxRequest{Account: "Usd", Amount: "-100", Date: "2026-11-06"})
 		got, err := e.svc.TxTotals(ctx, app.ListTxRequest{})
 		wantNoErr(t, err)
-		if got.Income.Minor() != 9000 || got.Expense.Minor() != -8000 {
-			t.Errorf("TxTotals = %+v, want income 90.00 expense -80.00", got)
+		if got.Income.Minor() != 8000 || got.Expense.Minor() != -5000 {
+			t.Errorf("TxTotals = %+v, want income 80.00 expense -50.00", got)
 		}
 	})
 

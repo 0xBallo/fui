@@ -142,18 +142,18 @@ func TestNetWorth(t *testing.T) {
 		t.Fatalf("NetWorth without rates = %v (%+v), want rate_missing listing JPY and USD", err, de)
 	}
 
-	e.setRate(t, "USD", "2026-10-01", "0.9")
-	e.setRate(t, "USD", "2026-11-05", "0.8")
-	e.setRate(t, "JPY", "2026-10-01", "0.006")
-	nw, err := e.svc.NetWorth(ctx, app.NetWorthRequest{}) // today 2026-11-11: USD 100 × 0.8, JPY 10000 × 0.006
+	e.setRate(t, "USD", "2026-10-01", "1.25")
+	e.setRate(t, "USD", "2026-11-05", "2")
+	e.setRate(t, "JPY", "2026-10-01", "150")
+	nw, err := e.svc.NetWorth(ctx, app.NetWorthRequest{}) // today 2026-11-11: USD 100 / 2, JPY 10000 / 150
 	wantNoErr(t, err)
-	if nw.Total.Minor() != 100000+8000+6000 || nw.Base.Code() != "EUR" || len(nw.Lines) != 3 {
-		t.Errorf("NetWorth today = %v with %d lines, want 1140.00 EUR", nw.Total, len(nw.Lines))
+	if nw.Total.Minor() != 100000+5000+6667 || nw.Base.Code() != "EUR" || len(nw.Lines) != 3 {
+		t.Errorf("NetWorth today = %v with %d lines, want 1116.67 EUR", nw.Total, len(nw.Lines))
 	}
 	nw, err = e.svc.NetWorth(ctx, app.NetWorthRequest{At: "2026-10-31"}) // before the USD movement and the second rate
 	wantNoErr(t, err)
-	if nw.Total.Minor() != 100000+18000+6000 {
-		t.Errorf("NetWorth at 2026-10-31 = %v, want 1240.00 EUR", nw.Total)
+	if nw.Total.Minor() != 100000+16000+6667 {
+		t.Errorf("NetWorth at 2026-10-31 = %v, want 1226.67 EUR", nw.Total)
 	}
 	_, err = e.svc.NetWorth(ctx, app.NetWorthRequest{IncludeArchived: true})
 	wantCode(t, err, app.ErrRateMissing) // the archived GBP account counts when asked

@@ -3,10 +3,29 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/0xballo/fui/internal/domain"
 	"github.com/0xballo/fui/internal/module"
 )
+
+// moduleAccountKinds maps a module to the account kinds that only exist while it is enabled;
+// supporting another module (e.g. crypto wallets) is one more entry.
+var moduleAccountKinds = map[module.ID][]domain.AccountKind{
+	module.Investments: {domain.AccountInvestment},
+	module.Crypto:      {domain.AccountWallet},
+}
+
+// AccountKindEnabled is false when kind belongs to a module that is not in set: such accounts
+// are left out of net worth and runway while their module is off.
+func AccountKindEnabled(set module.Set, kind domain.AccountKind) bool {
+	for id, kinds := range moduleAccountKinds {
+		if !set.Has(id) && slices.Contains(kinds, kind) {
+			return false
+		}
+	}
+	return true
+}
 
 // requireKindModule refuses a wallet account while the crypto module is off.
 func (s *Service) requireKindModule(kind domain.AccountKind) error {

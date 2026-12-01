@@ -111,7 +111,7 @@ func (a *Analytics) toBase(ctx context.Context, r app.Repos, m domain.Money, dat
 	if err != nil {
 		return domain.Money{}, fmt.Errorf("look up %s rate: %w", m.Currency(), err)
 	}
-	return domain.Convert(m, fx.Rate, a.cfg.BaseCurrency)
+	return domain.ConvertToBase(m, fx.Rate, a.cfg.BaseCurrency)
 }
 
 // balanceAt is the balance of acct at date: zero before the account was opened.

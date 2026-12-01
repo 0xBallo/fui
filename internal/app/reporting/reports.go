@@ -349,7 +349,7 @@ func (a *Analytics) TopPayees(ctx context.Context, req ReportRequest) (PayeesRes
 	err = a.store.Read(ctx, func(r app.Repos) error {
 		txs, err := a.reportRows(ctx, r, req, p, rowOptions{
 			excludeKinds:    append([]domain.TxKind{domain.KindExchange}, transferKinds...),
-			defaultStatuses: []domain.TxStatus{domain.StatusBooked, domain.StatusReconciled},
+			defaultStatuses: settledStatuses,
 		})
 		if err != nil {
 			return err

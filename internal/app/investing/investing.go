@@ -756,5 +756,5 @@ func (s *Service) toBase(ctx context.Context, r app.Repos, m domain.Money, d dom
 	if err != nil {
 		return domain.Money{}, fmt.Errorf("look up %s rate: %w", m.Currency(), err)
 	}
-	return domain.Convert(m, fx.Rate, base)
+	return domain.ConvertToBase(m, fx.Rate, base)
 }

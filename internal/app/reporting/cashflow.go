@@ -136,7 +136,7 @@ func (a *Analytics) CashFlow(ctx context.Context, req ReportRequest) (GroupedRes
 	}
 	out := GroupedResult{Period: periodLabel(p), GroupBy: string(by), Rows: []GroupedRow{}}
 	err = a.store.Read(ctx, func(r app.Repos) error {
-		rows, err := a.reportRows(ctx, r, req, p, rowOptions{excludeKinds: transferKinds, withTags: by == domain.GroupTag})
+		rows, err := a.reportRows(ctx, r, req, p, rowOptions{excludeKinds: transferKinds, defaultStatuses: settledStatuses, withTags: by == domain.GroupTag})
 		if err != nil {
 			return err
 		}

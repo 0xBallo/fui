@@ -158,7 +158,7 @@ func (s *Service) destAmount(ctx context.Context, r Repos, req TransferRequest, 
 	if err != nil {
 		return domain.Money{}, err
 	}
-	return convertVia(amount, to, src, dst)
+	return convertVia(amount, to, dst, src)
 }
 
 func (s *Service) transferFee(in string, c domain.Currency) (domain.Money, error) {

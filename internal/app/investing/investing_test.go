@@ -347,7 +347,7 @@ func TestListPositions(t *testing.T) {
 		t.Fatalf("missing rate: got %v", err)
 	}
 	err = e.store.WithTx(ctx, func(r app.Repos) error {
-		return r.FXRates().Upsert(ctx, domain.FXRate{Currency: usd, Date: day("2026-01-01"), Rate: must(domain.NewRate(900_000_000))})
+		return r.FXRates().Upsert(ctx, domain.FXRate{Currency: usd, Date: day("2026-01-01"), Rate: must(domain.NewRate(1_500_000_000))})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -356,8 +356,8 @@ func TestListPositions(t *testing.T) {
 	if err != nil || len(lines) != 3 {
 		t.Fatalf("lines = %+v, %v", lines, err)
 	}
-	// Broker/VWCE: 10 × 120 EUR; Broker/USS: 5 × 30 USD × 0.9; Cash/VWCE: 1 × 120.
-	want := []int64{120000, 13500, 12000}
+	// Broker/VWCE: 10 × 120 EUR; Broker/USS: 5 × 30 USD / 1.5; Cash/VWCE: 1 × 120.
+	want := []int64{120000, 10000, 12000}
 	for i, l := range lines {
 		if l.Value.Minor() != want[i] || l.Value.Currency() != eur {
 			t.Errorf("line %d (%s/%s) value = %s, want %d EUR", i, l.Account.Name, l.Security.Name, l.Value, want[i])
