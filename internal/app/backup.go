@@ -10,6 +10,9 @@ import (
 // EntityArchive is the Change.Entity of a restore.
 const EntityArchive = "archive"
 
+// EntityBackup is the Change.Entity of a manual backup plan.
+const EntityBackup = "backup"
+
 // Backup writes a manual backup of the archive and returns its path.
 func (s *Service) Backup(ctx context.Context) (string, error) {
 	path, err := s.backup.Backup(ctx, BackupReasonManual)

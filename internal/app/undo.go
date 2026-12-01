@@ -26,7 +26,24 @@ const (
 	OpKindRulesApply   = "rules.apply"
 	OpKindRecurConfirm = "recurring.confirm"
 	OpKindLoanConfirm  = "loan.confirm"
+
+	// OpKindBarrier marks a write that cannot be undone (invest, security, budget): it keeps an
+	// older entry from being undone as if it were the last operation.
+	OpKindBarrier = "barrier"
 )
+
+// JournalBarrier appends a barrier entry named what (the write that happened), inside the write's
+// own transaction.
+func JournalBarrier(ctx context.Context, r Repos, clock Clock, what string) error {
+	b, err := json.Marshal(map[string]string{"what": what})
+	if err != nil {
+		return fmt.Errorf("journal barrier: %w", err)
+	}
+	if _, err := r.OpLog().Append(ctx, OpEntry{Kind: OpKindBarrier, Payload: string(b), CreatedAt: clock.Now()}); err != nil {
+		return fmt.Errorf("journal barrier: %w", err)
+	}
+	return nil
+}
 
 // UndoField names a transaction field a journal entry may own: an entry with a mask only compares
 // and restores those fields, so later edits of the other fields survive an undo.
@@ -366,6 +383,10 @@ func (s *Service) PlanUndo(ctx context.Context) (UndoPlan, error) {
 		e, err := r.OpLog().Latest(ctx)
 		if err != nil {
 			return fmt.Errorf("nothing to undo: %w", err)
+		}
+		if e.Kind == OpKindBarrier {
+			return newError(domain.ErrInvalidValue, map[string]any{"reason": "not_undoable"},
+				"the last operation is not undoable (invest, security and budget writes are not journaled)")
 		}
 		p, err := decodeUndo(e)
 		if err != nil {

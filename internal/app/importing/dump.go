@@ -263,7 +263,12 @@ func dumpCategories(ctx context.Context, r app.Repos, format DumpFormat, create 
 
 // dumpTransactions writes transactions and, from their group IDs, the transfers.
 func dumpTransactions(ctx context.Context, r app.Repos, format DumpFormat, create DumpFile) error {
-	all, err := r.Transactions().List(ctx, domain.TxFilter{}, nil, 0) // zero value: everything, oldest first
+	// A zero-value TxFilter is not "everything": it carries no sort key and matches no row.
+	everything, err := domain.NewTxFilter(domain.TxFilterSpec{})
+	if err != nil {
+		return fmt.Errorf("transaction filter: %w", err)
+	}
+	all, err := r.Transactions().List(ctx, everything, nil, 0) // oldest first
 	if err != nil {
 		return fmt.Errorf("list transactions: %w", err)
 	}

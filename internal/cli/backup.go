@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/cli/render"
 )
 
@@ -19,6 +20,12 @@ func newBackupCmd(deps *Deps) *cobra.Command {
 			rt, err := runtimeOf(cmd, deps)
 			if err != nil {
 				return err
+			}
+			if rt.dryRun {
+				plan := app.Plan{Changes: []app.Change{{
+					Op: app.OpCreate, Entity: app.EntityBackup, Summary: "write a manual backup of the archive",
+				}}}
+				return render.WritePlan(deps.Stdout, rt.format, plan)
 			}
 			path, err := deps.Service.Backup(cmd.Context())
 			if err != nil {

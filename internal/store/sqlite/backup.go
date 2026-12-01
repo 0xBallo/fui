@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/0xballo/fui/internal/backup"
+	"github.com/0xballo/fui/internal/domain"
 )
 
 // Backup creates a full SQLite backup with VACUUM INTO and rotates old backups.
@@ -101,6 +103,12 @@ func (s *Store) Restore(ctx context.Context, path string) error {
 }
 
 func validateRestoreCandidate(ctx context.Context, path string) error {
+	// Opening a missing file would create an empty database there and pass every check below.
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("restore: candidate %q: %w", path, domain.ErrNotFound)
+	} else if err != nil {
+		return fmt.Errorf("restore: candidate %q: %w", path, err)
+	}
 	db, err := openDB(path, 1, false)
 	if err != nil {
 		return fmt.Errorf("restore: open candidate %q: %w", path, mapSQLError(err))
