@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"math"
 
 	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/app/rules"
@@ -24,11 +23,9 @@ func parseRuleAmount(deps *Deps, raw string) (*int64, error) {
 		return nil, fmt.Errorf("amount: %w", err)
 	}
 	v := m.Minor()
-	if v == math.MinInt64 {
-		return nil, fmt.Errorf("amount: invalid value")
-	}
 	if v < 0 {
-		v = -v
+		// MinInt64 is negative too: rule bounds are absolute amounts, so a sign is a mistake.
+		return nil, newUsageError(fmt.Errorf("amount: must not be negative (rule bounds apply to the absolute value; use --sign outflow)"))
 	}
 	return &v, nil
 }

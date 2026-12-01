@@ -66,12 +66,6 @@ func testTx(ctx context.Context, r app.Repos, req TestRequest) (tx domain.Transa
 		}
 		return tx, nil, nil
 	}
-	if req.Account == "" && req.AmountMinor != nil {
-		return domain.Transaction{}, nil, &domain.Error{
-			Code: domain.CodeMissingField, Message: "an amount needs an account (its currency)",
-			Details: map[string]any{"field": "account"},
-		}
-	}
 	// Without an account the transaction carries a placeholder one; its conditions are skipped.
 	tx = domain.Transaction{AccountID: 1, Description: req.Text}
 	cur, err := domain.ParseCurrency("EUR")

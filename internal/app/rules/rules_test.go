@@ -137,13 +137,13 @@ func TestAddEditRemoveList(t *testing.T) {
 		t.Fatalf("rule (-want +got):\n%s", diff)
 	}
 
-	if _, err := e.svc.PlanAdd(ctx, rules.AddRequest{Name: "GROCERIES", Actions: rules.ActionsSpec{Category: "food"}}); !errors.Is(err, app.ErrAlreadyExists) {
+	if _, err := e.svc.PlanAdd(ctx, rules.AddRequest{Name: "GROCERIES", Conditions: rules.ConditionsSpec{DescriptionContains: "x"}, Actions: rules.ActionsSpec{Category: "food"}}); !errors.Is(err, app.ErrAlreadyExists) {
 		t.Fatalf("duplicate name: got %v", err)
 	}
-	if _, err := e.svc.PlanAdd(ctx, rules.AddRequest{Name: "x", Actions: rules.ActionsSpec{Category: "nope"}}); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.PlanAdd(ctx, rules.AddRequest{Name: "x", Conditions: rules.ConditionsSpec{DescriptionContains: "x"}, Actions: rules.ActionsSpec{Category: "nope"}}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("unknown category: got %v", err)
 	}
-	if _, err := e.svc.PlanAdd(ctx, rules.AddRequest{Name: "x"}); !errors.Is(err, domain.ErrMissingField) {
+	if _, err := e.svc.PlanAdd(ctx, rules.AddRequest{Name: "x", Conditions: rules.ConditionsSpec{DescriptionContains: "x"}}); !errors.Is(err, domain.ErrMissingField) {
 		t.Fatalf("no actions: got %v", err)
 	}
 
@@ -222,8 +222,26 @@ func TestTest(t *testing.T) {
 	if err != nil || !slices.Equal(got.NotEvaluated, []string{"amount"}) {
 		t.Fatalf("Test without amount = %+v, %v", got, err)
 	}
-	if _, err := e.svc.Test(ctx, rules.TestRequest{Text: "x", AmountMinor: &amt}); !errors.Is(err, domain.ErrMissingField) {
-		t.Fatalf("Test amount without account: %v", err)
+	got, err = e.svc.Test(ctx, rules.TestRequest{Text: "Bar Roma", AmountMinor: &amt})
+	if err != nil || !slices.Equal(got.NotEvaluated, []string{"account"}) {
+		t.Fatalf("Test amount without account = %+v, %v", got, err)
+	}
+}
+
+func TestRuleNeedsCondition(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	acts := rules.ActionsSpec{Category: "other"}
+	for name, c := range map[string]rules.ConditionsSpec{
+		"none": {}, "blank text": {DescriptionContains: "  "}, "sign any": {Sign: "any"},
+	} {
+		if _, err := e.svc.PlanAdd(ctx, rules.AddRequest{Name: "r", Conditions: c, Actions: acts}); !errors.Is(err, domain.ErrMissingField) {
+			t.Errorf("%s: PlanAdd err = %v, want missing_field", name, err)
+		}
+	}
+	e.add(t, rules.AddRequest{Name: "ok", Conditions: rules.ConditionsSpec{DescriptionContains: "x"}, Actions: acts})
+	if _, err := e.svc.PlanEdit(ctx, rules.EditRequest{Name: "ok", Conditions: &rules.ConditionsSpec{}}); !errors.Is(err, domain.ErrMissingField) {
+		t.Errorf("PlanEdit empty conditions err = %v, want missing_field", err)
 	}
 }
 
