@@ -152,7 +152,9 @@ func bootstrap(args []string) (*config.Config, *slog.Logger, io.Closer, error) {
 		Flags:   config.Flags{DBPath: dbFlag, Verbose: verboseFlag},
 	})
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("resolve configuration: %w", err)
+		return nil, nil, nil, &domain.Error{
+			Code: app.CodeInvalidConfig, Message: fmt.Sprintf("resolve configuration: %v", err),
+		}
 	}
 	logger, closeLog, err := logging.Setup(cfg.LogPath, logging.Options{
 		Level:        logging.ParseLevel(cfg.LogLevel),

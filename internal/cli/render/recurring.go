@@ -64,13 +64,13 @@ func recurrenceDTO(r app.Recurrence, lookup RecurrenceLookup) RecurrenceDTO {
 	return out
 }
 
-func recurrenceRows(items []app.Recurrence, lookup RecurrenceLookup, loc domain.Locale) Rows {
+func recurrenceRows(items []app.Recurrence, lookup RecurrenceLookup, f Format, loc domain.Locale) Rows {
 	t := Rows{Header: []string{"ID", "ACCOUNT", "CATEGORY", "DESCRIPTION", "AMOUNT", "EVERY", "NEXT_DATE"}, MoneyCols: []int{4}}
 	for _, r := range items {
 		every := fmt.Sprintf("%d %s", r.Rule.Every, r.Rule.Unit)
 		t.Body = append(t.Body, []string{
 			fmt.Sprint(r.ID), lookup.accounts[r.AccountID], lookup.categories[r.CategoryID], r.Description,
-			FormatMoney(r.Amount, loc), every, FormatDate(r.NextDate, loc),
+			moneyCell(f, r.Amount, loc), every, dateCell(f, r.NextDate, loc),
 		})
 	}
 	return t
@@ -85,7 +85,11 @@ func WriteRecurrenceList(w io.Writer, f Format, loc domain.Locale, items []app.R
 		}
 		return WriteJSON(w, dtos)
 	}
-	return WriteTable(w, recurrenceRows(items, lookup, loc), false)
+	rows := recurrenceRows(items, lookup, f, loc)
+	if f == CSV {
+		return WriteCSV(w, rows)
+	}
+	return WriteTable(w, rows, false)
 }
 
 // WriteRecurrence renders one recurrence.
@@ -105,6 +109,9 @@ type RunResultDTO struct {
 func WriteRecurringRunResult(w io.Writer, f Format, created int) error {
 	if f == JSON {
 		return WriteJSON(w, RunResultDTO{Created: created})
+	}
+	if f == CSV {
+		return WriteCSV(w, Rows{Header: []string{"CREATED"}, Body: [][]string{{fmt.Sprint(created)}}})
 	}
 	_, err := fmt.Fprintf(w, "Created %d pending transaction(s).\n", created)
 	if err != nil {

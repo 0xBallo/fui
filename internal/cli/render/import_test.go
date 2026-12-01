@@ -1,6 +1,7 @@
 package render
 
 import (
+	"io"
 	"strings"
 	"testing"
 
@@ -46,7 +47,7 @@ func TestImportDetailLines(t *testing.T) {
 		t.Errorf("detail lines mismatch (-want +got):\n%s", diff)
 	}
 	var b strings.Builder
-	if err := WriteImportPlan(&b, JSON, p); err != nil {
+	if err := WriteImportPlan(&b, JSON, io.Discard, p); err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range []string{`"new_payees":["Shop"]`, `"balance_mismatches":[{"account_ref":"a"`, `"module_records":[{"module":"investments","count":2`} {

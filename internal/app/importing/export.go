@@ -9,6 +9,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/domain"
@@ -234,12 +235,14 @@ func (d exportData) tagNames(t domain.Transaction) []string {
 func (d exportData) writeCSV(w io.Writer) error {
 	rows := [][]string{{
 		"id", "date", "account", "amount", "currency", "description", "category", "status", "kind", "notes", "external_id",
+		"payee", "tags",
 	}}
 	for _, t := range d.txs {
 		rows = append(rows, []string{
 			strconv.FormatInt(int64(t.ID), 10), t.Date.String(), d.accounts[t.AccountID].Name,
 			domain.FormatMachine(t.Amount), t.Amount.Currency().Code(), t.Description, d.category(t),
 			string(t.Status), string(t.Kind), t.Notes, t.ExternalID,
+			d.payee(t), strings.Join(d.tagNames(t), ";"),
 		})
 	}
 	return writeCSVRows(w, rows)
@@ -256,19 +259,20 @@ func writeCSVRows(w io.Writer, rows [][]string) error {
 }
 
 type jsonTx struct {
-	ID          int64  `json:"id"`
-	Date        string `json:"date"`
-	Account     string `json:"account"`
-	Amount      string `json:"amount"`
-	AmountMinor int64  `json:"amount_minor"`
-	Currency    string `json:"currency"`
-	Description string `json:"description"`
-	Category    string `json:"category,omitempty"`
-	Status      string `json:"status"`
-	Kind        string `json:"kind"`
-	Notes       string `json:"notes,omitempty"`
-	ExternalID  string `json:"external_id,omitempty"`
-	Transfer    int64  `json:"transfer_group,omitempty"`
+	ID          int64    `json:"id"`
+	Date        string   `json:"date"`
+	Account     string   `json:"account"`
+	Amount      int64    `json:"amount"` // minor units, like `tx list --json`
+	Currency    string   `json:"currency"`
+	Description string   `json:"description"`
+	Category    string   `json:"category,omitempty"`
+	Payee       string   `json:"payee,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	Status      string   `json:"status"`
+	Kind        string   `json:"kind"`
+	Notes       string   `json:"notes,omitempty"`
+	ExternalID  string   `json:"external_id,omitempty"`
+	Transfer    int64    `json:"transfer_group,omitempty"`
 }
 
 func (d exportData) writeJSON(w io.Writer) error {
@@ -276,8 +280,8 @@ func (d exportData) writeJSON(w io.Writer) error {
 	for i, t := range d.txs {
 		out[i] = jsonTx{
 			ID: int64(t.ID), Date: t.Date.String(), Account: d.accounts[t.AccountID].Name,
-			Amount: domain.FormatMachine(t.Amount), AmountMinor: t.Amount.Minor(), Currency: t.Amount.Currency().Code(),
-			Description: t.Description, Category: d.category(t), Status: string(t.Status), Kind: string(t.Kind),
+			Amount: t.Amount.Minor(), Currency: t.Amount.Currency().Code(),
+			Description: t.Description, Category: d.category(t), Payee: d.payee(t), Tags: d.tagNames(t), Status: string(t.Status), Kind: string(t.Kind),
 			Notes: t.Notes, ExternalID: t.ExternalID, Transfer: int64(t.TransferGroupID),
 		}
 	}

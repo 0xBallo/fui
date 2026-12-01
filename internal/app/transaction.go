@@ -251,13 +251,9 @@ func (s *Service) ListTx(ctx context.Context, req ListTxRequest) (TxPage, error)
 		v := newViewer(accts, cats)
 		for _, t := range rows {
 			tv := v.view(t)
-			// ponytail: one query per row, fine for a 200-row page; batch it if pages grow
-			rowTags, err := r.Tags().TagsOf(ctx, t.ID)
-			if err != nil {
-				return fmt.Errorf("tags of transaction %d: %w", t.ID, err)
-			}
-			for _, tg := range rowTags {
-				tv.Tags = append(tv.Tags, tg.Name)
+			// ponytail: a few queries per row, fine for a 200-row page; batch it if pages grow
+			if err := fillLinkNames(ctx, r, &tv); err != nil {
+				return err
 			}
 			page.Items = append(page.Items, tv)
 		}

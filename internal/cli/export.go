@@ -44,6 +44,16 @@ func runExport(cmd *cobra.Command, deps *Deps) error {
 		return err
 	}
 	format, _ := cmd.Flags().GetString("format")
+	if !cmd.Flags().Changed("format") {
+		// The global --json/--csv (or agent mode) pick the default format; an explicit --format wins.
+		switch rt.format {
+		case render.JSON:
+			format = string(importing.FormatJSON)
+		case render.CSV:
+			format = string(importing.FormatCSV)
+		case render.Table:
+		}
+	}
 	all, _ := cmd.Flags().GetBool("all")
 	output, _ := cmd.Flags().GetString("output")
 	ctx := cmd.Context()

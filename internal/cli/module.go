@@ -37,8 +37,12 @@ func newModuleListCmd(deps *Deps) *cobra.Command {
 				return err
 			}
 			rows := listModuleRows(deps.Service.ListModules(cmd.Context(), enabled))
-			if rt.format == render.JSON {
+			switch rt.format {
+			case render.JSON:
 				return render.WriteJSON(deps.Stdout, rows)
+			case render.CSV:
+				return writeModuleCSV(deps, rows)
+			case render.Table:
 			}
 			return writeModuleRows(deps, rows)
 		},
@@ -87,7 +91,11 @@ func runModuleEnable(cmd *cobra.Command, deps *Deps, id module.ID) error {
 		if err := deps.Service.ApplyEnableModule(cmd.Context(), deps.Config, plan); err != nil {
 			return err
 		}
-		return writeModuleSetResult(deps, rt, plan.After)
+		msg := fmt.Sprintf("Enabled: %s.", strings.Join(moduleIDsToStrings(plan.Added), ", "))
+		if len(plan.Added) == 0 {
+			msg = fmt.Sprintf("Module %q is already enabled.", plan.Target)
+		}
+		return writeModuleSetResult(deps, rt, msg, plan.After)
 	})
 }
 
@@ -109,7 +117,12 @@ func runModuleDisable(cmd *cobra.Command, deps *Deps, id module.ID) error {
 		if err := deps.Service.ApplyDisableModule(cmd.Context(), deps.Config, plan); err != nil {
 			return err
 		}
-		return writeModuleSetResult(deps, rt, plan.After)
+		disabled := append(moduleIDsToStrings(plan.DependentsDisabled), string(plan.Target))
+		msg := fmt.Sprintf("Disabled: %s.", strings.Join(disabled, ", "))
+		if !plan.Before.Has(plan.Target) {
+			msg = fmt.Sprintf("Module %q is already disabled.", plan.Target)
+		}
+		return writeModuleSetResult(deps, rt, msg, plan.After)
 	})
 }
 
@@ -151,6 +164,18 @@ func listModuleRows(infos []app.ModuleInfo) []moduleListRow {
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// writeModuleCSV writes the module list as RFC 4180 CSV; list cells are joined with ";".
+func writeModuleCSV(deps *Deps, rows []moduleListRow) error {
+	t := render.Rows{Header: []string{"ID", "ENABLED", "DEFAULT", "DEPENDS ON", "PRESETS"}}
+	for _, row := range rows {
+		t.Body = append(t.Body, []string{
+			row.ID, fmt.Sprint(row.Enabled), fmt.Sprint(row.Default),
+			strings.Join(row.Depends, ";"), strings.Join(row.Presets, ";"),
+		})
+	}
+	return render.WriteCSV(deps.Stdout, t)
 }
 
 func writeModuleRows(deps *Deps, rows []moduleListRow) error {
@@ -236,14 +261,16 @@ func writeDisablePlan(deps *Deps, rt runtimeFlags, plan app.DisableModulePlan) e
 	return nil
 }
 
-func writeModuleSetResult(deps *Deps, rt runtimeFlags, enabled module.Set) error {
+// writeModuleSetResult reports the outcome of enable/disable (msg, text output only) and the
+// resulting set of enabled modules.
+func writeModuleSetResult(deps *Deps, rt runtimeFlags, msg string, enabled module.Set) error {
 	ids := moduleIDsToStrings(enabled.IDs())
 	if rt.format == render.JSON {
 		return render.WriteJSON(deps.Stdout, struct {
 			Enabled []string `json:"enabled"`
 		}{Enabled: ids})
 	}
-	_, err := fmt.Fprintf(deps.Stdout, "Enabled modules: %s\n", strings.Join(ids, ", "))
+	_, err := fmt.Fprintf(deps.Stdout, "%s\nNow enabled: %s\n", msg, strings.Join(ids, ", "))
 	if err != nil {
 		return fmt.Errorf("write enabled modules result: %w", err)
 	}

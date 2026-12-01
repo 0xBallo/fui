@@ -41,6 +41,7 @@ var userInputCodes = map[domain.Code]bool{
 	app.CodeAlreadyExists:           true,
 	app.CodeInUse:                   true,
 	app.CodeModuleDisabled:          true,
+	app.CodeInvalidConfig:           true,
 	importing.CodeUnmappedAccounts:  true,
 }
 

@@ -325,6 +325,13 @@ func WriteSavedReportResult(
 	w io.Writer, f Format, loc domain.Locale, color bool, out reporting.SavedResult, chart bool,
 ) error {
 	if f == JSON {
+		// The v1 category and cash-flow results carry domain types: encode their DTO, not the raw struct.
+		switch d := out.Data.(type) {
+		case reporting.SpendingResult:
+			out.Data = spendingDTO(d)
+		case reporting.CashFlowResult:
+			out.Data = cashFlowDTO(d)
+		}
 		return WriteJSON(w, out)
 	}
 	return writeResultData(w, f, loc, color, chart, out.Data)

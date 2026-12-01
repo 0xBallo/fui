@@ -41,6 +41,13 @@ func runUndo(cmd *cobra.Command, deps *Deps) error {
 	confirm := plan.Plan
 	confirm.Bulk = true
 	preview := func() error { return writeUndoPlan(deps, rt, confirm, plan.Warnings) }
+	if !rt.dryRun && !rt.yes && (rt.agent || rt.noInput || !deps.IsTerminal) {
+		// The confirmation cannot be asked: show what would be undone before refusing (the prompt
+		// path previews on its own).
+		if err := preview(); err != nil {
+			return err
+		}
+	}
 	return writeChangePreview(cmd, deps, rt, confirm, preview, func() error {
 		if err := deps.Service.ApplyUndo(ctx, plan); err != nil {
 			return err

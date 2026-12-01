@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/domain"
@@ -78,14 +79,14 @@ func loanDTO(v LoanView) LoanDTO {
 	return out
 }
 
-func loanRows(v LoanView, loc domain.Locale) Rows {
+func loanRows(v LoanView, f Format, loc domain.Locale) Rows {
 	return Rows{
 		Header: []string{"FIELD", "VALUE"},
 		Body: [][]string{
 			{"name", v.Loan.Name},
 			{"kind", string(v.Loan.Kind)},
-			{"principal", FormatMoney(v.Loan.Principal, loc)},
-			{"disbursed_on", FormatDate(v.Loan.DisbursedOn, loc)},
+			{"principal", moneyCell(f, v.Loan.Principal, loc)},
+			{"disbursed_on", dateCell(f, v.Loan.DisbursedOn, loc)},
 			{"term_months", fmt.Sprint(v.Loan.TermMonths)},
 			{"rate_type", string(v.Loan.RateType)},
 			{"debit_account", v.DebitAccountName},
@@ -94,7 +95,7 @@ func loanRows(v LoanView, loc domain.Locale) Rows {
 	}
 }
 
-func loanEventRows(events []domain.LoanEvent, loc domain.Locale) Rows {
+func loanEventRows(events []domain.LoanEvent, f Format, loc domain.Locale) Rows {
 	t := Rows{Header: []string{"KIND", "DATE", "RATE", "TERM_MONTHS", "PREPAID", "MODE"}}
 	for _, e := range events {
 		rate, term, prepaid, mode := "", "", "", ""
@@ -105,12 +106,22 @@ func loanEventRows(events []domain.LoanEvent, loc domain.Locale) Rows {
 			term = fmt.Sprint(*e.NewTermMonths)
 		}
 		if e.PrepaidAmount != nil {
-			prepaid = FormatMoney(*e.PrepaidAmount, loc)
+			prepaid = moneyCell(f, *e.PrepaidAmount, loc)
 		}
 		if e.PrepayMode != nil {
 			mode = string(*e.PrepayMode)
 		}
-		t.Body = append(t.Body, []string{string(e.Kind), FormatDate(e.EventDate, loc), rate, term, prepaid, mode})
+		t.Body = append(t.Body, []string{string(e.Kind), dateCell(f, e.EventDate, loc), rate, term, prepaid, mode})
+	}
+	return t
+}
+
+// loanCSVRows is the single FIELD,VALUE table of --csv: the overview, then one "event" row per
+// event (a CSV document cannot hold two tables).
+func loanCSVRows(v LoanView) Rows {
+	t := loanRows(v, CSV, domain.Locale(""))
+	for _, e := range loanEventRows(v.Events, CSV, domain.Locale("")).Body {
+		t.Body = append(t.Body, []string{"event", strings.Join(e, ";")})
 	}
 	return t
 }
@@ -120,13 +131,16 @@ func WriteLoan(w io.Writer, f Format, loc domain.Locale, v LoanView) error {
 	if f == JSON {
 		return WriteJSON(w, loanDTO(v))
 	}
-	if err := WriteTable(w, loanRows(v, loc), false); err != nil {
+	if f == CSV {
+		return WriteCSV(w, loanCSVRows(v))
+	}
+	if err := WriteTable(w, loanRows(v, f, loc), false); err != nil {
 		return err
 	}
 	if len(v.Events) == 0 {
 		return nil
 	}
-	return WriteTable(w, loanEventRows(v.Events, loc), false)
+	return WriteTable(w, loanEventRows(v.Events, f, loc), false)
 }
 
 // InstallmentDTO is the --json shape of one installment.
@@ -161,12 +175,12 @@ func scheduleDTO(s domain.Schedule) ScheduleDTO {
 	return out
 }
 
-func scheduleRows(s domain.Schedule, loc domain.Locale) Rows {
+func scheduleRows(s domain.Schedule, f Format, loc domain.Locale) Rows {
 	t := Rows{Header: []string{"DUE", "PRINCIPAL", "INTEREST", "FEES", "REMAINING"}, MoneyCols: []int{1, 2, 3, 4}}
 	for _, i := range s.Installments {
 		t.Body = append(t.Body, []string{
-			FormatDate(i.Due, loc), FormatMoney(i.Principal, loc), FormatMoney(i.Interest, loc),
-			FormatMoney(i.Fees, loc), FormatMoney(i.Remaining, loc),
+			dateCell(f, i.Due, loc), moneyCell(f, i.Principal, loc), moneyCell(f, i.Interest, loc),
+			moneyCell(f, i.Fees, loc), moneyCell(f, i.Remaining, loc),
 		})
 	}
 	return t
@@ -177,7 +191,10 @@ func WriteLoanSchedule(w io.Writer, f Format, loc domain.Locale, s domain.Schedu
 	if f == JSON {
 		return WriteJSON(w, scheduleDTO(s))
 	}
-	return WriteTable(w, scheduleRows(s, loc), false)
+	if f == CSV {
+		return WriteCSV(w, scheduleRows(s, f, loc))
+	}
+	return WriteTable(w, scheduleRows(s, f, loc), false)
 }
 
 // LoanConfirmDTO is the --json shape of `loan confirm`.

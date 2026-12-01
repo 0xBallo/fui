@@ -33,6 +33,7 @@ var wantExit = map[domain.Code]int{
 	app.CodeAlreadyExists:           cli.ExitUserError,
 	app.CodeInUse:                   cli.ExitUserError,
 	app.CodeModuleDisabled:          cli.ExitUserError,
+	app.CodeInvalidConfig:           cli.ExitUserError,
 	importing.CodeUnmappedAccounts:  cli.ExitUserError,
 	importing.CodeInvalidStream:     cli.ExitDataError,
 	importing.CodeConnectorFailed:   cli.ExitDataError,

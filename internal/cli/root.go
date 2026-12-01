@@ -157,6 +157,11 @@ func Execute(ctx context.Context, deps *Deps, args []string) int {
 	}
 	rt, rtErr := runtimeOf(ran, deps)
 	asJSON := rtErr == nil && rt.format == render.JSON
+	if rtErr != nil {
+		// Conflicting flags: the format cannot be resolved, so fall back to agent mode or an explicit --json.
+		jsonFlag, _ := ran.Flags().GetBool("json")
+		asJSON = jsonFlag || (deps.Config != nil && deps.Config.AgentMode)
+	}
 	if werr := render.WriteError(deps.Stderr, asJSON, err); werr != nil {
 		fmt.Fprintln(deps.Stderr, err) //nolint:errcheck // last-resort fallback, stderr itself is failing
 	}

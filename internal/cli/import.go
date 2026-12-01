@@ -66,7 +66,7 @@ func runImport(cmd *cobra.Command, deps *Deps, file string) error {
 	if err != nil {
 		return err
 	}
-	preview := func() error { return render.WriteImportPlan(deps.Stdout, rt.format, plan) }
+	preview := func() error { return render.WriteImportPlan(deps.Stdout, rt.format, deps.Stderr, plan) }
 	return writeChangePreview(cmd, deps, rt, plan.Plan, preview, func() error {
 		if plan, opts, err = chooseImportExtras(deps, rt, plan, opts); err != nil {
 			return err
