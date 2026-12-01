@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/csv"
 	"encoding/hex"
@@ -44,7 +46,11 @@ type revolutRow struct {
 }
 
 func parseRevolutCSV(r io.Reader, since *string) (revolutResult, error) {
-	reader := csv.NewReader(r)
+	br := bufio.NewReader(r)
+	if head, err := br.Peek(3); err == nil && bytes.Equal(head, []byte("\xEF\xBB\xBF")) {
+		_, _ = br.Discard(3) // UTF-8 byte order mark
+	}
+	reader := csv.NewReader(br)
 	reader.TrimLeadingSpace = true
 	reader.FieldsPerRecord = -1
 

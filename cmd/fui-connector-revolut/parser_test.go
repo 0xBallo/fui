@@ -154,3 +154,10 @@ func TestFallbackHelpers(t *testing.T) {
 		t.Fatalf("unexpected raw row: %#v", row)
 	}
 }
+
+func TestParseRevolutCSVIgnoresBOM(t *testing.T) {
+	src := "\xEF\xBB\xBF" + "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\n"
+	if _, err := parseRevolutCSV(strings.NewReader(src), nil); err != nil {
+		t.Fatalf("BOM must be ignored: %v", err)
+	}
+}
