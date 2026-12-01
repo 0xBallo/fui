@@ -346,6 +346,31 @@ func TestEnvelopeInvariantsProperty(t *testing.T) {
 	})
 }
 
+// An account opened after the viewed month has no balance then, so a missing rate for its
+// currency before that date must not fail the envelope view (S11.B55).
+func TestEnvelopeIgnoresAccountsNotYetOpened(t *testing.T) {
+	e := newEnv(t)
+	s := svc(e, domain.BudgetEnvelope)
+	ctx := context.Background()
+	usd := must(domain.ParseCurrency("USD"))
+	if err := e.store.WithTx(ctx, func(r app.Repos) error {
+		_, err := r.Accounts().Insert(ctx, domain.Account{
+			Name: "Later", Kind: domain.AccountChecking, Currency: usd,
+			OpeningBalance: must(domain.NewMoney(50_000, usd)), OpenedOn: day("2026-07-01"),
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.Status(ctx, "2019-01")
+	if err != nil {
+		t.Fatalf("Status before the account existed: %v", err)
+	}
+	if st.ToAssign.Liquidity.Minor() != 0 {
+		t.Errorf("liquidity = %d, want 0: the only account is not open yet", st.ToAssign.Liquidity.Minor())
+	}
+}
+
 func TestForeignCurrencyAndTagBudget(t *testing.T) {
 	e := newEnv(t)
 	s := svc(e, domain.BudgetCap)

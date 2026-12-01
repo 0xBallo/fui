@@ -155,8 +155,8 @@ func (s *Service) toAssign(ctx context.Context, r app.Repos, st *Status) error {
 	}
 	var bals []domain.AccountBalance
 	for _, a := range accts {
-		if !a.Kind.IsLiquidity() {
-			continue
+		if !a.Kind.IsLiquidity() || a.OpenedOn.After(st.Period.To()) {
+			continue // not liquid, or not opened yet: its opening balance does not exist then
 		}
 		sum, err := r.Transactions().SumUpTo(ctx, a.ID, st.Period.To())
 		if err != nil {
