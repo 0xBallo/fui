@@ -132,6 +132,11 @@ type ImportBatch struct {
 	UpdatedAt    string
 }
 
+type ImportBatchFloor struct {
+	ID     int64
+	LastID int64
+}
+
 type Loan struct {
 	ID                 int64
 	Kind               string

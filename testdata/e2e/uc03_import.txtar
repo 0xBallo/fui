@@ -28,7 +28,7 @@ exec fui tx list --json
 stdout '^\{"items":\[\],"summary":\{"count":0,"totals":\[\]\},"next":null\}$'
 
 exec fui import statement.csv --connector csv --profile mybank --account Checking --yes --json
-stdout '"batch_id":1,"transactions":2'
+stdout '"batch_id":2,"transactions":2'
 
 # Export the archive as fui/1 .jsonl. Duplicate detection is by transaction content, not file
 # hash, so importing the export back into the very same archive is still seen as a duplicate.

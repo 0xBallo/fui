@@ -337,6 +337,7 @@ type colStat struct {
 	dot       int // cells whose decimal separator is evidently a dot
 	comma     int
 	textLen   int // total length of the cells that are not amounts
+	distinct  int // number of different non-empty values
 }
 
 func (s colStat) dateShare() int { return pct(s.dateCount, s.nonEmpty) }
@@ -352,12 +353,14 @@ func pct(n, total int) int {
 func columnStat(rows [][]string, c int) colStat {
 	var st colStat
 	fmtCounts := make([]int, len(detectDateFormats))
+	values := map[string]bool{}
 	for _, row := range rows {
 		v := cell(row, c)
 		if v == "" {
 			continue
 		}
 		st.nonEmpty++
+		values[v] = true
 		for i, f := range detectDateFormats {
 			if parsesAsDate(f, v) {
 				fmtCounts[i]++
@@ -381,6 +384,7 @@ func columnStat(rows [][]string, c int) colStat {
 			st.dateCount, st.dateFmt = n, i
 		}
 	}
+	st.distinct = len(values)
 	return st
 }
 
@@ -449,6 +453,8 @@ func (d *detector) assign() {
 	d.pickDescription()
 	if c := d.best(importing.RoleID, func(int) bool { return true }); c >= 0 {
 		d.set(c, importing.RoleID, d.scores[c][importing.RoleID])
+	} else if c := d.referenceColumn(); c >= 0 {
+		d.set(c, importing.RoleID, 60)
 	}
 	for c := range d.roles {
 		switch {
@@ -459,6 +465,21 @@ func (d *detector) assign() {
 			d.roles[c] = importing.RoleOther
 		}
 	}
+}
+
+// referenceColumn returns a column named as a reference whose values identify the rows (one
+// distinct value per row), left over once the description is taken, or -1. Without an external
+// id the connector hashes the row, so a re-issued row with changed text is not recognized.
+func (d *detector) referenceColumn() int {
+	for c, h := range d.headers {
+		if !d.free(c) || d.stats[c].nonEmpty < 2 || d.stats[c].distinct != d.stats[c].nonEmpty || d.stats[c].nonEmpty != d.rows {
+			continue
+		}
+		if matchName(headerWords(h), []string{"reference", "riferimento", "ref", "rif"}) > 0 {
+			return c
+		}
+	}
+	return -1
 }
 
 func (d *detector) pickDate() {

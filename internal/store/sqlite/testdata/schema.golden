@@ -165,6 +165,10 @@ table|goose_db_version|goose_db_version|CREATE TABLE goose_db_version (
 		is_applied INTEGER NOT NULL,
 		tstamp TIMESTAMP DEFAULT (datetime('now'))
 	)
+table|import_batch_floor|import_batch_floor|CREATE TABLE import_batch_floor (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    last_id INTEGER NOT NULL
+) STRICT
 table|import_batches|import_batches|CREATE TABLE import_batches (
     id INTEGER PRIMARY KEY,
     connector TEXT NOT NULL,

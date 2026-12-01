@@ -68,6 +68,45 @@ stdout 'error: line 3: .*row skipped'
 exec fui import badtag2.fui.jsonl --create-accounts --yes --json
 stdout '"errors":\[\{"line":3'
 
+# S07.B4: an id-like Reference column is proposed as the external id.
+exec fui import detect ref.csv --json
+stdout '"external_id_column":"Reference"'
+
+# S07.B8: detect refuses what is not a bank statement and invalid profile names.
+! exec fui import detect gen.py
+stderr 'does not look like a CSV bank statement'
+! exec fui import detect ref.csv --save bad/name
+stderr 'invalid profile name'
+! exec fui import detect ref.csv --save 'a.b'
+
+# S07.B5: batch ids are not reused after an undo.
+exec fui import extra.fui.jsonl --create-accounts --yes --json
+stdout '"batch_id":'
+exec fui import undo 9 --yes
+exec fui import extra2.fui.jsonl --create-accounts --yes --json
+! stdout '"batch_id":9,'
+stdout '"batch_id":10,'
+
+-- extra.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"extra.fui.jsonl"}}
+{"type":"account","ref":"ex","name":"Ex","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"ex","id":"e1","date":"2026-02-01","amount":-100,"currency":"EUR","description":"One","status":"booked"}
+{"type":"end","transactions":1,"errors":0}
+-- extra2.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"extra2.fui.jsonl"}}
+{"type":"account","ref":"ex","name":"Ex","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"ex","id":"e2","date":"2026-03-01","amount":-200,"currency":"EUR","description":"Two","status":"booked"}
+{"type":"end","transactions":1,"errors":0}
+-- ref.csv --
+Date,Description,Amount,Reference
+2026-03-01,Coffee,-3.50,R-1001
+2026-03-02,Salary,100.00,R-1002
+2026-03-03,Rent,-50.00,R-1003
+-- gen.py --
+import random
+def gen(n):
+    for i in range(n):
+        print(random.random(), "x")
 -- wid.fui.jsonl --
 {"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"wid.fui.jsonl"}}
 {"type":"account","ref":"wid","name":"Wid","currency":"EUR","kind":"checking","iban":"IT60X0542811101000000123456"}

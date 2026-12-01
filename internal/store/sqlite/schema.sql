@@ -56,6 +56,11 @@ CREATE TABLE import_batches (
 CREATE INDEX idx_import_batches_sha_imported_at
     ON import_batches (source_sha256, imported_at DESC, id DESC);
 
+CREATE TABLE import_batch_floor (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    last_id INTEGER NOT NULL
+) STRICT;
+
 CREATE TABLE fx_rates (
     id INTEGER PRIMARY KEY,
     currency TEXT NOT NULL CHECK (length(currency) = 3),

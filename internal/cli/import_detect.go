@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -9,6 +10,9 @@ import (
 	"github.com/0xballo/fui/internal/app/importing"
 	"github.com/0xballo/fui/internal/cli/render"
 )
+
+// profileName is what a profile name may be: it becomes a bare key of import.profiles.
+var profileName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
 // newImportDetectCmd suggests a CSV import profile for a file, optionally saving it.
 func newImportDetectCmd(deps *Deps) *cobra.Command {
@@ -40,6 +44,9 @@ func runImportDetect(cmd *cobra.Command, deps *Deps, file string) error {
 		return err
 	}
 	name, _ := cmd.Flags().GetString("save")
+	if name != "" && !profileName.MatchString(name) {
+		return newUsageError(fmt.Errorf("invalid profile name %q: use letters, digits, '-' and '_'", name))
+	}
 	if name != "" && !rt.dryRun {
 		if rt.agent && !rt.yes {
 			return confirmationRequired("FUI_AGENT=1 requires --yes to write")
