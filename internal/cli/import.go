@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -131,6 +132,10 @@ func fetchRequest(cmd *cobra.Command, file string) fuiproto.FetchRequest {
 	}
 	if account, _ := cmd.Flags().GetString("account"); account != "" {
 		config["account"] = account
+	}
+	// External connectors run in another working directory, so the path must not stay relative.
+	if abs, err := filepath.Abs(file); err == nil {
+		file = abs
 	}
 	fetch := fuiproto.FetchRequest{File: &file, Config: config}
 	if since, _ := cmd.Flags().GetString("since"); since != "" {

@@ -8,6 +8,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"iter"
 	"path/filepath"
 	"strings"
@@ -352,11 +353,10 @@ func normalizeSGMLOFX(input string) (string, error) {
 		handleSGMLTag(next.tag, &out, &stack, autoClose)
 		i = next.next
 	}
-	for len(stack) > 0 {
-		out.WriteString("</")
-		out.WriteString(stack[len(stack)-1].name)
-		out.WriteByte('>')
-		stack = stack[:len(stack)-1]
+	autoClose("", false)
+	if len(stack) > 0 {
+		// Every OFX aggregate has a closing tag, so an open one at the end means the file was cut.
+		return "", fmt.Errorf("OFX is truncated: <%s> is not closed", stack[len(stack)-1].name)
 	}
 	return out.String(), nil
 }
@@ -394,7 +394,8 @@ func appendSGMLText(out *strings.Builder, stack *[]sgmlFrame, text string) error
 		(*stack)[len(*stack)-1].text = true
 	}
 	var esc bytes.Buffer
-	if err := xml.EscapeText(&esc, []byte(text)); err != nil {
+	// SGML text may already carry entities (&amp;): decode them once so the escape below does not double them.
+	if err := xml.EscapeText(&esc, []byte(html.UnescapeString(text))); err != nil {
 		return fmt.Errorf("escape text: %w", err)
 	}
 	// Keep real newlines so decoder offsets map back to the source lines.

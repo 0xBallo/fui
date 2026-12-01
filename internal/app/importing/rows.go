@@ -264,7 +264,7 @@ func convert(rec *fuiproto.TransactionRecord, info *acctInfo) (domain.Transactio
 		return domain.Transaction{}, fmt.Errorf("amount: %w", err)
 	}
 	t := domain.Transaction{
-		AccountID: info.id, Amount: amount, Description: strings.Join(strings.Fields(rec.Description), " "),
+		AccountID: info.id, Amount: amount, Description: strings.TrimSpace(rec.Description),
 		Notes: strings.TrimSpace(rec.Notes), ExternalID: rec.ID, Status: domain.TxStatus(rec.Status),
 	}
 	for _, d := range []struct {
