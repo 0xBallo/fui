@@ -260,6 +260,9 @@ func (s *Service) NetWorth(ctx context.Context, req NetWorthRequest) (NetWorth, 
 		}
 		var missing []domain.Currency
 		for _, a := range accts {
+			if !AccountKindEnabled(s.cfg.Modules, a.Kind) {
+				continue
+			}
 			line, err := s.netWorthLine(ctx, r, a, at)
 			if errors.Is(err, ErrRateMissing) {
 				if !slices.Contains(missing, a.Currency) {
@@ -287,6 +290,11 @@ func (s *Service) netWorthLine(ctx context.Context, r Repos, a domain.Account, a
 	bal, err := balanceAt(ctx, r, a, at)
 	if err != nil {
 		return NetWorthLine{}, err
+	}
+	if at.Before(a.OpenedOn) { // not opened yet: its opening balance does not exist at this date
+		if bal, err = domain.NewMoney(0, a.Currency); err != nil {
+			return NetWorthLine{}, err
+		}
 	}
 	rate, err := s.rateOn(ctx, r, a.Currency, at)
 	if err != nil {

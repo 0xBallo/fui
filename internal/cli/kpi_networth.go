@@ -39,7 +39,7 @@ func runKPINetWorth(cmd *cobra.Command, deps *Deps) error {
 	if err != nil {
 		return err
 	}
-	point, err := netWorthPoint(cmd, deps, at)
+	point, err := netWorthPoint(cmd, deps, at, includeArchived)
 	if err != nil {
 		return err
 	}
@@ -70,33 +70,17 @@ func netWorthAssetItems(cmd *cobra.Command, deps *Deps, at string) ([]assetting.
 	return items, nil
 }
 
-func netWorthPoint(cmd *cobra.Command, deps *Deps, at string) (reporting.NetWorthPoint, error) {
+func netWorthPoint(cmd *cobra.Command, deps *Deps, at string, includeArchived bool) (reporting.NetWorthPoint, error) {
 	analytics, err := requireAnalytics(deps)
 	if err != nil {
 		return reporting.NetWorthPoint{}, err
 	}
-	asOf := at
-	if asOf == "" {
-		point, err := analytics.NetWorthAt(cmd.Context(), domain.Date{})
-		if err != nil {
+	var date domain.Date // zero means today
+	if at != "" {
+		var err error
+		if date, err = domain.ParseDate(at); err != nil {
 			return reporting.NetWorthPoint{}, err
 		}
-		asOf = point.Date
 	}
-	date, err := domain.ParseDate(asOf)
-	if err != nil {
-		return reporting.NetWorthPoint{}, err
-	}
-	period, err := domain.NewPeriod(date, date)
-	if err != nil {
-		return reporting.NetWorthPoint{}, err
-	}
-	series, err := analytics.NetWorthReport(cmd.Context(), reporting.ReportRequest{Period: period})
-	if err != nil {
-		return reporting.NetWorthPoint{}, err
-	}
-	if len(series.Points) != 1 {
-		return reporting.NetWorthPoint{}, fmt.Errorf("net worth report at %s: expected one point, got %d", date, len(series.Points))
-	}
-	return series.Points[0], nil
+	return analytics.NetWorthAtWith(cmd.Context(), date, reporting.NetWorthOptions{ExcludeArchived: !includeArchived})
 }

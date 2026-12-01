@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -219,5 +220,68 @@ func TestKPINetWorthItemizesAssets(t *testing.T) {
 	}
 	if strings.Contains(off, "asset_lines") {
 		t.Fatalf("stdout = %q, want no asset_lines with assets off", off)
+	}
+}
+
+// kpiTotals decodes the total and liquidity of a kpi networth --json output.
+func kpiTotals(t *testing.T, out string) (total, liquidity int64) {
+	t.Helper()
+	var v struct {
+		Total     int64 `json:"total"`
+		Liquidity struct {
+			Minor int64 `json:"minor"`
+		} `json:"liquidity"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	return v.Total, v.Liquidity.Minor
+}
+
+// Archived accounts are hidden from the default view in both TOTAL and LIQUIDITY (S02.B33, S04.B44).
+func TestKPINetWorthArchivedExcludedFromLiquidity(t *testing.T) {
+	h := newHarness(t)
+	enableModules(t, h)
+	h.account("Checking", "checking", "EUR", "1000")
+	h.account("Extra", "cash", "EUR", "500")
+	h.mustRun("account", "archive", "Extra", "--yes")
+
+	out, _ := h.mustRun("kpi", "networth", "--json")
+	if total, liq := kpiTotals(t, out); total != 100000 || liq != 100000 {
+		t.Fatalf("default: total=%d liquidity=%d, want 100000/100000 (%s)", total, liq, out)
+	}
+	out, _ = h.mustRun("kpi", "networth", "--include-archived", "--json")
+	if total, liq := kpiTotals(t, out); total != 150000 || liq != 150000 {
+		t.Fatalf("include-archived: total=%d liquidity=%d, want 150000/150000 (%s)", total, liq, out)
+	}
+}
+
+// Investment accounts are left out of the total while the investments module is off (S02.B22).
+func TestKPINetWorthDisabledModuleAccountsExcluded(t *testing.T) {
+	h := newHarness(t)
+	enableModules(t, h) // investments off
+	h.account("Checking", "checking", "EUR", "1000")
+	h.account("Brk", "investment", "EUR", "300")
+
+	out, _ := h.mustRun("kpi", "networth", "--json")
+	if total, liq := kpiTotals(t, out); total != 100000 || liq != 100000 {
+		t.Fatalf("total=%d liquidity=%d, want 100000/100000 (%s)", total, liq, out)
+	}
+}
+
+// A loan account opened after --at contributes nothing at that date (S13.B33).
+func TestKPINetWorthLoanNotYetOpened(t *testing.T) {
+	h := newHarness(t)
+	enableModules(t, h, module.Loans)
+	h.account("Checking", "checking", "EUR", "1000")
+	h.mustRun("account", "add", "Later Loan", "--kind", "loan", "--currency", "EUR", "--opening-balance", "-600.00", "--opened-on", "2026-10-10")
+
+	out, _ := h.mustRun("kpi", "networth", "--at", "2026-06-30", "--json")
+	if total, _ := kpiTotals(t, out); total != 100000 {
+		t.Fatalf("at 2026-06-30 total=%d, want 100000 (%s)", total, out)
+	}
+	out, _ = h.mustRun("kpi", "networth", "--at", "2026-11-01", "--json")
+	if total, _ := kpiTotals(t, out); total != 40000 {
+		t.Fatalf("at 2026-11-01 total=%d, want 40000 (%s)", total, out)
 	}
 }

@@ -3,7 +3,6 @@ package reporting
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/app/assetting"
@@ -68,13 +67,6 @@ func (a *Analytics) bucketEnds(p domain.Period, g domain.Granularity) ([]domain.
 	return ends, nil
 }
 
-// moduleAccountKinds maps a module to the account kinds that only exist while it is enabled;
-// supporting another module (e.g. crypto wallets) is one more entry.
-var moduleAccountKinds = map[module.ID][]domain.AccountKind{
-	module.Investments: {domain.AccountInvestment},
-	module.Crypto:      {domain.AccountWallet},
-}
-
 // accountEnabled reports whether accounts of kind take part in net worth and runway under the
 // enabled modules; account lists elsewhere keep showing them.
 func (a *Analytics) accountEnabled(kind domain.AccountKind) bool {
@@ -83,16 +75,23 @@ func (a *Analytics) accountEnabled(kind domain.AccountKind) bool {
 
 // accountKindEnabled is false when kind belongs to a module that is not in set.
 func accountKindEnabled(set module.Set, kind domain.AccountKind) bool {
-	for id, kinds := range moduleAccountKinds {
-		if !set.Has(id) && slices.Contains(kinds, kind) {
-			return false
-		}
-	}
-	return true
+	return app.AccountKindEnabled(set, kind)
 }
 
-// NetWorthAt composes the net worth at date; a zero date means today.
+// NetWorthOptions tunes NetWorthAtWith.
+type NetWorthOptions struct {
+	// ExcludeArchived leaves archived accounts out of liquidity, matching the current-account views.
+	ExcludeArchived bool
+}
+
+// NetWorthAt composes the net worth at date; a zero date means today. Archived accounts count,
+// as they held money at that date.
 func (a *Analytics) NetWorthAt(ctx context.Context, at domain.Date) (NetWorthPoint, error) {
+	return a.NetWorthAtWith(ctx, at, NetWorthOptions{})
+}
+
+// NetWorthAtWith is NetWorthAt with options.
+func (a *Analytics) NetWorthAtWith(ctx context.Context, at domain.Date, opts NetWorthOptions) (NetWorthPoint, error) {
 	if err := a.gate(); err != nil {
 		return NetWorthPoint{}, err
 	}
@@ -111,7 +110,7 @@ func (a *Analytics) NetWorthAt(ctx context.Context, at domain.Date) (NetWorthPoi
 	in := domain.NetWorthInput{AsOf: at, Modules: mods, Positions: zeroMoney(a.cfg.BaseCurrency)}
 	err := a.store.Read(ctx, func(r app.Repos) error {
 		var err error
-		in.Liquidity, in.LoanDebts, err = a.liquidityAndDebts(ctx, r, at, mods.Loans)
+		in.Liquidity, in.LoanDebts, err = a.liquidityAndDebts(ctx, r, at, mods.Loans, opts.ExcludeArchived)
 		return err
 	})
 	if err != nil {
@@ -169,14 +168,14 @@ func (a *Analytics) PositionsValue(ctx context.Context, at domain.Date) (domain.
 	return total, nil
 }
 
-func (a *Analytics) liquidityAndDebts(ctx context.Context, r app.Repos, at domain.Date, loans bool) (domain.Money, map[domain.LoanID]domain.Money, error) {
+func (a *Analytics) liquidityAndDebts(ctx context.Context, r app.Repos, at domain.Date, loans, excludeArchived bool) (domain.Money, map[domain.LoanID]domain.Money, error) {
 	accts, err := r.Accounts().List(ctx)
 	if err != nil {
 		return domain.Money{}, nil, fmt.Errorf("list accounts: %w", err)
 	}
 	liquid := make([]domain.Account, 0, len(accts))
 	for _, acct := range accts {
-		if acct.Kind != domain.AccountLoan && a.accountEnabled(acct.Kind) {
+		if acct.Kind != domain.AccountLoan && a.accountEnabled(acct.Kind) && (!excludeArchived || !acct.Archived) {
 			liquid = append(liquid, acct)
 		}
 	}
