@@ -24,6 +24,7 @@ func TestRenderCoversRequiredSections(t *testing.T) {
 	for _, want := range []string{
 		"## Command reference",
 		"## JSON output format",
+		"## Number format",
 		"## Typical flows",
 		"## Safety rules",
 		"fui module list --json",

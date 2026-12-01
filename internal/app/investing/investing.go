@@ -192,6 +192,7 @@ func (s *Service) PlanAddSecurity(ctx context.Context, req AddSecurityRequest) (
 	}
 	sec, err := domain.NewSecurity(domain.Security{
 		Name: req.Name, Ticker: req.Ticker, ISIN: req.ISIN, Kind: kind, Currency: cur, QuantityScale: scale,
+		PriceScale: domain.MaxQuantityScale, // manual prices keep 8 decimals whatever the kind
 	})
 	if err != nil {
 		return AddSecurityPlan{}, err
@@ -405,7 +406,7 @@ func (s *Service) buildOp(ctx context.Context, r app.Repos, req OpRequest, d dom
 	if err != nil {
 		return OpPlan{}, err
 	}
-	qty, err := domain.ParseQuantity(req.Quantity, sec.QuantityScale)
+	qty, err := domain.ParseQuantityLocale(req.Quantity, sec.QuantityScale, s.cfg.Locale)
 	if err != nil {
 		return OpPlan{}, fmt.Errorf("quantity: %w", err)
 	}
@@ -441,6 +442,12 @@ func (s *Service) buildOp(ctx context.Context, r app.Repos, req OpRequest, d dom
 	cash, err := findAccount(ctx, r, req.CashAccount)
 	if err != nil {
 		return OpPlan{}, err
+	}
+	if !cash.Kind.IsLiquidity() {
+		return OpPlan{}, &domain.Error{
+			Code: domain.CodeInvalidValue, Details: map[string]any{"field": "cash-account"},
+			Message: fmt.Sprintf("cash account %q is a %s account, not a liquidity account", cash.Name, cash.Kind),
+		}
 	}
 	tx, err := cashTx(sec, cash, op)
 	if err != nil {

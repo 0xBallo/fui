@@ -135,7 +135,8 @@ func (s *Service) transferPlan(req TransferRequest, g domain.TransferGroup, from
 		summary += fmt.Sprintf(" (fee %s)", g.Fee)
 	}
 	ch := Change{Op: OpCreate, Entity: EntityTransfer, Summary: summary, Fields: f}
-	return TransferPlan{Plan: Plan{Changes: []Change{ch}}, Group: g, Out: out, In: in}, nil
+	notices := openedNotices(date, from, to)
+	return TransferPlan{Plan: Plan{Changes: []Change{ch}, Notices: notices}, Group: g, Out: out, In: in}, nil
 }
 
 // destAmount is the amount arriving on the destination account.

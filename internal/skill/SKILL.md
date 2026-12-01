@@ -87,6 +87,14 @@ modules.
 Accounts, categories and connector names are matched by case-insensitive partial name; an
 ambiguous match lists the candidates and exits with an error instead of guessing.
 
+## Number format
+
+Typed amounts, prices and quantities follow the configured locale (default `it-IT`): a **decimal
+comma** and `.` as thousands separator, e.g. `add -12,50 Lunch`, `--price 101,2`, `--quantity 0,05`.
+`12.5` is rejected and `1.234` means 1234. Digits beyond the currency's precision (more than 2 for
+EUR) are rejected, never rounded; a zero-amount transaction is rejected. Under `en-US` the
+separators are swapped. `--json` output always uses integers in minor units.
+
 ## JSON output format
 
 `--json` output is a stable, machine-parseable contract: snake_case field names, amounts as
@@ -135,7 +143,7 @@ shows the difference; `--tick ID...` marks transactions that appear on the state
 **Undo** — only when the user asks to revert the last write: `fui undo --dry-run` shows what would
 be reverted, `fui undo --yes` applies it. `fui import undo BATCH` reverts a whole import.
 
-**Investments and assets** — `fui invest buy BTP2030 --account Broker --quantity 10 --price 101.2
+**Investments and assets** — `fui invest buy BTP2030 --account Broker --quantity 10 --price 101,2
 --cash-account Cash --dry-run`; fix mistakes with `fui invest list` then `fui invest edit ID` or
 `fui invest rm ID`. `fui position list --by-security --json` gives totals per security,
 `fui asset value House --date 2026-12-31 ...` records a valuation and `fui asset link House

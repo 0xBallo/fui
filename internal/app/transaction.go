@@ -70,6 +70,7 @@ func (s *Service) PlanAddTx(ctx context.Context, req AddTxRequest) (AddTxPlan, e
 		tx.PayeeID = l.PayeeID
 		ch := txChange(OpCreate, tx, acct.Name, cat)
 		l.annotate(&ch, nil)
+		l.notices = append(l.notices, openedNotices(tx.Date, acct)...)
 		out = AddTxPlan{Plan: l.plan(ch), Tx: tx, Links: l}
 		return nil
 	})
@@ -84,6 +85,10 @@ func (s *Service) newTx(req AddTxRequest, accts []domain.Account, cats []domain.
 	amount, err := s.amount(req.Amount, acct.Currency)
 	if err != nil {
 		return domain.Transaction{}, domain.Account{}, "", err
+	}
+	if amount.IsZero() {
+		return domain.Transaction{}, domain.Account{}, "", newError(domain.ErrInvalidValue,
+			map[string]any{"field": "amount"}, "amount must not be zero")
 	}
 	date, err := s.date(req.Date)
 	if err != nil {

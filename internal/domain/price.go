@@ -55,14 +55,21 @@ func (p Price) minorRat() *big.Rat {
 	return new(big.Rat).SetFrac(big.NewInt(p.minor), pow10(p.scale-p.cur.Decimals()))
 }
 
+// Format renders p for display in loc: thousands separators and the locale's decimal separator,
+// with exactly Scale decimals and no currency symbol. ParsePrice reads it back.
+func (p Price) Format(loc Locale) string {
+	dec, grp := loc.separators()
+	return formatMinor(p.minor, p.scale, dec, grp)
+}
+
 // String formats p with exactly Scale decimals, without currency symbol.
 func (p Price) String() string {
 	return formatMinor(p.minor, p.scale, ".", "")
 }
 
 // ParsePrice parses user input into a Price of currency c with scale decimals.
-// The grammar is that of ParseAmount; digits beyond scale are rounded half
-// away from zero.
+// The grammar is that of ParseAmount; digits beyond scale or an out-of-range
+// value are rejected, never rounded.
 func ParsePrice(s string, c Currency, scale int, loc Locale) (Price, error) {
 	if !loc.Valid() {
 		return Price{}, invalidValue("locale", string(loc))
@@ -87,15 +94,13 @@ func ParsePrice(s string, c Currency, scale int, loc Locale) (Price, error) {
 	if neg {
 		num.Neg(num)
 	}
-	den := big.NewInt(1)
-	if excess := len(frac) - scale; excess > 0 {
-		den = pow10(excess)
-	} else {
-		num.Mul(num, pow10(-excess))
+	if len(frac) > scale {
+		return Price{}, newError(ErrInvalidAmount, map[string]any{"input": s, "decimals": scale},
+			"price %q has more than %d decimals", s, scale)
 	}
-	minor, err := RoundDiv(num, den)
-	if err != nil {
-		return Price{}, err
+	num.Mul(num, pow10(scale-len(frac)))
+	if !num.IsInt64() {
+		return Price{}, newError(ErrInvalidAmount, map[string]any{"input": s}, "price %q out of range", s)
 	}
-	return NewPrice(minor, scale, c)
+	return NewPrice(num.Int64(), scale, c)
 }

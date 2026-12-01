@@ -1,0 +1,65 @@
+# Amount and input validation (F11): no silent rounding, no zero amounts, one decimal rule, IBAN uniqueness.
+exec fui init --currency EUR
+exec fui account add Chk --kind checking --currency EUR
+exec fui account add Sav --kind savings --currency EUR
+
+# sub-cent precision and zero are refused instead of altered
+! exec fui add -- -0,001 subcent -a Chk --yes
+stderr 'more than 2 decimals'
+! exec fui add -- -12,345 tre -a Chk --dry-run
+stderr 'more than 2 decimals'
+! exec fui add 0 zero -a Chk --yes
+stderr 'must not be zero'
+! exec fui transfer 10,005 --from Chk --to Sav
+stderr 'more than 2 decimals'
+! exec fui account add Bad --kind cash --currency EUR --opening-balance 10,999
+stderr 'more than 2 decimals'
+
+# out-of-range input is an invalid_amount user error
+! exec fui add -- 9223372036854775807 x -a Chk --dry-run --json
+stderr '"code":"invalid_amount"'
+stderr 'out of range'
+
+# the typed value is booked exactly
+exec fui add -- -12,34 ok -a Chk --yes
+exec fui account show Chk --json
+stdout '"balance":-1234'
+
+# a balance before opened-on is zero, a movement dated before it warns
+exec fui account add Future --kind savings --currency EUR --opened-on 2027-05-01 --opening-balance 100
+exec fui account show Future --at 2026-12-01 --json
+stdout '"balance":0'
+exec fui add -- -5,00 prima -a Future --date 2026-01-01 --yes
+stderr 'before account "Future" was opened'
+
+# an IBAN belongs to one account
+exec fui account edit Chk --iban IT60X0542811101000000123456
+! exec fui account add Chk2 --kind checking --currency EUR --iban IT60X0542811101000000123456
+stderr 'already belongs'
+exec fui account add Chk3 --kind checking --currency EUR
+! exec fui account edit Chk3 --iban IT60X0542811101000000123456
+stderr 'already belongs'
+
+# investments: decimal comma everywhere, prices keep 8 decimals, cash account must be liquidity
+exec fui module enable investments
+exec fui module enable crypto
+exec fui module enable simulations
+exec fui account add Brk --kind investment --currency EUR
+exec fui account add Wal --kind wallet --currency EUR
+exec fui security add VWCE --kind etf --ticker VWCE --currency EUR
+exec fui security add BTC --kind crypto --ticker BTC --currency EUR
+exec fui security price VWCE 1,12345678 --date 2026-03-01
+! exec fui security price VWCE 1,123456789 --date 2026-03-02
+stderr 'more than 8 decimals'
+! exec fui security price VWCE 127.35 --date 2026-03-02
+stderr 'invalid amount'
+exec fui invest buy BTC --account Wal --quantity 0,05 --price 60000,5 --yes
+stdout '0,05000000'
+stdout '60.000,50000000'
+! exec fui invest buy VWCE --account Brk --quantity 1 --price 100,00 --cash-account Brk
+stderr 'not a liquidity account'
+exec fui invest buy VWCE --account Brk --quantity 1 --price 100,00 --cash-account Chk --yes
+
+# --initial conflicts with --from-positions
+! exec fui simulate pac --from-positions --initial 500 --monthly 100 --years 5 --rate 5
+stderr 'cannot be combined'

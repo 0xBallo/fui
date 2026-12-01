@@ -23,31 +23,32 @@ func TestParseAmount(t *testing.T) {
 		{"+7", LocaleENUS, "EUR", 700, nil},
 		{"  42 ", LocaleENUS, "EUR", 4200, nil},
 		{"1234", LocaleITIT, "EUR", 123400, nil},
-		{"1.234", LocaleITIT, "EUR", 123400, nil}, // locale decides: dot is thousands in it-IT
-		{"1.234", LocaleENUS, "EUR", 123, nil},    // ...and a decimal point in en-US (rounded)
-		{"0,005", LocaleITIT, "EUR", 1, nil},      // half rounds away from zero
-		{"-0,005", LocaleITIT, "EUR", -1, nil},
-		{"0,004", LocaleITIT, "EUR", 0, nil},
+		{"1.234", LocaleITIT, "EUR", 123400, nil},         // locale decides: dot is thousands in it-IT
+		{"1.234", LocaleENUS, "EUR", 0, ErrInvalidAmount}, // ...and a decimal point in en-US: sub-cent precision is rejected
+		{"0,005", LocaleITIT, "EUR", 0, ErrInvalidAmount},
+		{"-0,001", LocaleITIT, "EUR", 0, ErrInvalidAmount},
+		{"-12,345", LocaleITIT, "EUR", 0, ErrInvalidAmount},
+		{"0,00", LocaleITIT, "EUR", 0, nil},
 		{"-0", LocaleENUS, "EUR", 0, nil},
-		{"1234.5", LocaleENUS, "JPY", 1235, nil},
+		{"1234.5", LocaleENUS, "JPY", 0, ErrInvalidAmount},
 		{"1234", LocaleENUS, "JPY", 1234, nil},
 		{"9223372036854775807", LocaleENUS, "JPY", 9223372036854775807, nil},
 		{"", LocaleENUS, "EUR", 0, ErrInvalidAmount},
 		{"-", LocaleENUS, "EUR", 0, ErrInvalidAmount},
 		{"abc", LocaleENUS, "EUR", 0, ErrInvalidAmount},
-		{"1,234.56", LocaleITIT, "EUR", 0, ErrInvalidAmount}, // wrong-locale separators
-		{"1.234,56", LocaleENUS, "EUR", 0, ErrInvalidAmount}, // wrong-locale separators
-		{"12,34,56", LocaleENUS, "EUR", 0, ErrInvalidAmount}, // bad grouping
-		{"1,23", LocaleENUS, "EUR", 0, ErrInvalidAmount},     // group of 2
-		{"1234,567", LocaleENUS, "EUR", 0, ErrInvalidAmount}, // first group too long
-		{",5", LocaleITIT, "EUR", 0, ErrInvalidAmount},       // no integer part
-		{"5,", LocaleITIT, "EUR", 0, ErrInvalidAmount},       // dangling decimal separator
-		{"1 234", LocaleITIT, "EUR", 0, ErrInvalidAmount},    // inner space
-		{"--1", LocaleENUS, "EUR", 0, ErrInvalidAmount},      // double sign
-		{"١٢", LocaleENUS, "EUR", 0, ErrInvalidAmount},       // non-ASCII digits
-		{"1e3", LocaleENUS, "EUR", 0, ErrInvalidAmount},      // exponent
-		{"9223372036854775808", LocaleENUS, "JPY", 0, ErrOverflow},
-		{"92233720368547759", LocaleENUS, "EUR", 0, ErrOverflow},
+		{"1,234.56", LocaleITIT, "EUR", 0, ErrInvalidAmount},            // wrong-locale separators
+		{"1.234,56", LocaleENUS, "EUR", 0, ErrInvalidAmount},            // wrong-locale separators
+		{"12,34,56", LocaleENUS, "EUR", 0, ErrInvalidAmount},            // bad grouping
+		{"1,23", LocaleENUS, "EUR", 0, ErrInvalidAmount},                // group of 2
+		{"1234,567", LocaleENUS, "EUR", 0, ErrInvalidAmount},            // first group too long
+		{",5", LocaleITIT, "EUR", 0, ErrInvalidAmount},                  // no integer part
+		{"5,", LocaleITIT, "EUR", 0, ErrInvalidAmount},                  // dangling decimal separator
+		{"1 234", LocaleITIT, "EUR", 0, ErrInvalidAmount},               // inner space
+		{"--1", LocaleENUS, "EUR", 0, ErrInvalidAmount},                 // double sign
+		{"١٢", LocaleENUS, "EUR", 0, ErrInvalidAmount},                  // non-ASCII digits
+		{"1e3", LocaleENUS, "EUR", 0, ErrInvalidAmount},                 // exponent
+		{"9223372036854775808", LocaleENUS, "JPY", 0, ErrInvalidAmount}, // out of range is an input error
+		{"92233720368547759", LocaleENUS, "EUR", 0, ErrInvalidAmount},
 		{"11111111111111111111111111111111111111111111111111111111111111111", LocaleENUS, "EUR", 0, ErrInvalidAmount}, // too long
 	}
 	for _, tt := range tests {

@@ -677,6 +677,9 @@ func (s *Service) investmentBase(ctx context.Context, enabled module.Set, fixed 
 	if !fromCurrentPositions {
 		return fixed, nil
 	}
+	if fixed != 0 {
+		return 0, invalid("initial", "--initial cannot be combined with --from-positions")
+	}
 	return s.currentInvestmentValue(ctx, enabled)
 }
 

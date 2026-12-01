@@ -95,7 +95,7 @@ func (m *Model) setPositions(rows []positionViewRow) {
 		pos := row.line.Position
 		price, value, pnl := "-", "-", "-"
 		if pos.HasPrice {
-			price = pos.LastPrice.String()
+			price = pos.LastPrice.Format(m.loc)
 			value = domain.FormatAmount(pos.MarketValue, m.loc)
 			pnl = domain.FormatAmount(pos.Unrealized, m.loc)
 		}
@@ -103,7 +103,7 @@ func (m *Model) setPositions(rows []positionViewRow) {
 			ID: row.id,
 			Cells: []string{
 				row.line.Security.Name,
-				pos.Quantity.String(),
+				pos.Quantity.Format(m.loc),
 				domain.FormatAmount(pos.AvgCost, m.loc),
 				price,
 				value,
