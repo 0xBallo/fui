@@ -156,6 +156,32 @@ func TestRunwayRun(t *testing.T) {
 	}
 }
 
+func TestRunwayIgnoresPendingMovements(t *testing.T) {
+	pending := makeTx(t, 1, date(t, 2026, 10, 12), -500_000, "EUR", domain.KindPayment, 0)
+	pending.Status = domain.StatusPending
+	source := &fakeSource{
+		accounts: []domain.Account{account(t, 1, "Wallet", domain.AccountCash, "EUR", false)},
+		balances: map[domain.AccountID]domain.Money{1: money(t, 300_000, "EUR")},
+		transactions: []domain.Transaction{
+			makeTx(t, 1, date(t, 2026, 8, 10), -100_000, "EUR", domain.KindPayment, 0),
+			makeTx(t, 1, date(t, 2026, 9, 10), -100_000, "EUR", domain.KindPayment, 0),
+			makeTx(t, 1, date(t, 2026, 10, 10), -100_000, "EUR", domain.KindPayment, 0),
+			pending,
+		},
+	}
+	useCase, err := NewRunway(source, fixedClock{now: time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := useCase.Run(context.Background(), RunwayParams{MonthStartDay: 1, BaseCurrency: cur(t, "EUR")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ReferenceMonthlySpending.Minor() != 100_000 {
+		t.Fatalf("reference spending = %d, want 100000 (pending excluded)", got.ReferenceMonthlySpending.Minor())
+	}
+}
+
 func TestSpendingIncludesCategoryNames(t *testing.T) {
 	useCase, err := NewSpending(&fakeSource{
 		transactions: []domain.Transaction{

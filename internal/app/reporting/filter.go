@@ -23,6 +23,10 @@ type rowOptions struct {
 	withTags        bool              // load the tags of every row
 }
 
+// settledStatuses is the default status scope of every report: pending rows (expected
+// recurrences and installments) do not count until confirmed; --status overrides it.
+var settledStatuses = []domain.TxStatus{domain.StatusBooked, domain.StatusReconciled}
+
 // transferKinds are left out of every report: moving money between own accounts is neither
 // spending nor income.
 var transferKinds = []domain.TxKind{domain.KindTransfer, domain.KindInvestment}

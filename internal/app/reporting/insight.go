@@ -322,7 +322,7 @@ func txSubject(tx domain.Transaction) string {
 
 // bookedSplit lists booked and reconciled transactions matching spec, one row per split.
 func bookedSplit(ctx context.Context, r app.Repos, spec domain.TxFilterSpec) ([]domain.Transaction, error) {
-	spec.Statuses = []domain.TxStatus{domain.StatusBooked, domain.StatusReconciled}
+	spec.Statuses = settledStatuses
 	f, err := domain.NewTxFilter(spec)
 	if err != nil {
 		return nil, err
