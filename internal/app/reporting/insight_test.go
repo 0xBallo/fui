@@ -163,7 +163,7 @@ func TestInsightsConvertForeignExpenses(t *testing.T) {
 		if shop, err = r.Payees().Insert(ctx, domain.Payee{Name: "Shop"}); err != nil {
 			return err
 		}
-		return r.FXRates().Upsert(ctx, must(domain.NewFXRate(usd, date("2025-12-01"), must(domain.NewRate(domain.RateScale/2)))))
+		return r.FXRates().Upsert(ctx, must(domain.NewFXRate(usd, date("2025-12-01"), must(domain.NewRate(domain.RateScale*2)))))
 	})
 	if err != nil {
 		t.Fatal(err)

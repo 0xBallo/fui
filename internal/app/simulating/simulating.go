@@ -731,7 +731,7 @@ func (s *Service) toBase(ctx context.Context, r app.Repos, m domain.Money, date 
 	if err != nil {
 		return domain.Money{}, fmt.Errorf("look up %s rate: %w", m.Currency(), err)
 	}
-	return domain.Convert(m, fx.Rate, s.cfg.BaseCurrency)
+	return domain.ConvertToBase(m, fx.Rate, s.cfg.BaseCurrency)
 }
 
 func parseFrequency(in string) (simulate.Frequency, error) {

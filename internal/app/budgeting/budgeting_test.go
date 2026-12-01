@@ -375,7 +375,7 @@ func TestForeignCurrencyAndTagBudget(t *testing.T) {
 		t.Fatalf("Status without rate: %v, want rate_missing", err)
 	}
 	if err := e.store.WithTx(ctx, func(r app.Repos) error {
-		return r.FXRates().Upsert(ctx, must(domain.NewFXRate(usd, day("2026-03-01"), must(domain.NewRate(500_000_000)))))
+		return r.FXRates().Upsert(ctx, must(domain.NewFXRate(usd, day("2026-03-01"), must(domain.NewRate(2_000_000_000)))))
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -37,8 +37,8 @@ func TestKPINetWorthMultiCurrency(t *testing.T) {
 	h.mustRun("fx", "set", "USD", "2", "--date", "2026-01-01")
 
 	out, _ := h.mustRun("kpi", "networth", "--json")
-	if !strings.Contains(out, `"total":300000`) {
-		t.Fatalf("stdout = %q, want total 300000 (1000 EUR + 1000 USD converted at rate 2 = 2000 EUR)", out)
+	if !strings.Contains(out, `"total":150000`) {
+		t.Fatalf("stdout = %q, want total 150000 (1000 EUR + 1000 USD at 2 USD per EUR = 1500 EUR)", out)
 	}
 }
 

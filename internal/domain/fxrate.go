@@ -1,7 +1,8 @@
 package domain
 
-// FXRate is a manually entered exchange rate: on Date, one unit of Currency
-// is worth Rate units of the user's base currency.
+// FXRate is a manually entered exchange rate: on Date, one unit of the user's base currency
+// is worth Rate units of Currency (1 EUR = 1.0842 USD is stored for USD as 1.0842). Use
+// ConvertToBase to turn amounts of Currency into the base currency.
 type FXRate struct {
 	Currency Currency
 	Date     Date

@@ -58,6 +58,35 @@ func TestConvert(t *testing.T) {
 	}
 }
 
+func TestConvertToBase(t *testing.T) {
+	tests := []struct {
+		name string
+		m    Money
+		r    int64
+		to   string
+		want int64
+	}{
+		{"usd to eur divides", money(t, 100000, "USD"), 1_250_000_000, "EUR", 80000},
+		{"rounds half away neg", money(t, -1, "USD"), 2 * RateScale, "EUR", -1},
+		{"jpy to eur", money(t, 16000, "JPY"), 160_000_000_000, "EUR", 10000},
+		{"eur to jpy", money(t, 10000, "EUR"), 6_250_000, "JPY", 16000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ConvertToBase(tt.m, rate(t, tt.r), cur(t, tt.to))
+			if err != nil || got.Minor() != tt.want || got.Currency().Code() != tt.to {
+				t.Fatalf("got %v, %v; want %d %s", got, err, tt.want, tt.to)
+			}
+		})
+	}
+	if _, err := ConvertToBase(money(t, 1, "USD"), 0, cur(t, "EUR")); err == nil {
+		t.Error("zero rate accepted")
+	}
+	if _, err := ConvertToBase(Money{}, rate(t, RateScale), cur(t, "EUR")); err == nil {
+		t.Error("zero money accepted")
+	}
+}
+
 func TestConvertErrors(t *testing.T) {
 	eur, usd := money(t, math.MaxInt64, "EUR"), cur(t, "USD")
 	if _, err := Convert(eur, rate(t, 2*RateScale), usd); !errors.Is(err, ErrOverflow) {

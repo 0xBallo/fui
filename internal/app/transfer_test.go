@@ -40,8 +40,8 @@ func TestTransfer(t *testing.T) {
 		{name: "same currency", req: app.TransferRequest{From: "fineco", To: "risp", Amount: "500"}, out: -50000, in: 50000},
 		{name: "same currency with fee", req: app.TransferRequest{From: "fineco", To: "risp", Amount: "500", Fee: "1.5"}, out: -50150, in: 50000},
 		{name: "cross currency, explicit destination", req: app.TransferRequest{From: "fineco", To: "dollars", Amount: "100", DestAmount: "108.40"}, out: -10000, in: 10840},
-		{name: "cross currency via rates", req: app.TransferRequest{From: "fineco", To: "dollars", Amount: "90"}, out: -9000, in: 10000},
-		{name: "cross currency, none is the base", req: app.TransferRequest{From: "dollars", To: "yen", Amount: "100"}, out: -10000, in: 15000},
+		{name: "cross currency via rates", req: app.TransferRequest{From: "fineco", To: "dollars", Amount: "90"}, out: -9000, in: 11250},
+		{name: "cross currency, none is the base", req: app.TransferRequest{From: "dollars", To: "yen", Amount: "100"}, out: -10000, in: 12000},
 		{name: "cross currency, rate missing", req: app.TransferRequest{From: "fineco", To: "pounds", Amount: "10"}, wantErr: app.ErrRateMissing},
 		{name: "cross currency with a fee", req: app.TransferRequest{From: "fineco", To: "dollars", Amount: "90", Fee: "1"}, wantErr: domain.ErrInvalidValue},
 		{name: "destination amount between same currencies", req: app.TransferRequest{From: "fineco", To: "risp", Amount: "5", DestAmount: "5"}, wantErr: domain.ErrInvalidValue},
@@ -54,8 +54,8 @@ func TestTransfer(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := transferEnv(t)
-			e.setRate(t, "USD", "2026-10-01", "0.9")
-			e.setRate(t, "JPY", "2026-10-01", "0.006")
+			e.setRate(t, "USD", "2026-10-01", "1.25")
+			e.setRate(t, "JPY", "2026-10-01", "150")
 			p, err := e.svc.PlanTransfer(t.Context(), tt.req)
 			if tt.wantErr != nil {
 				wantCode(t, err, tt.wantErr)

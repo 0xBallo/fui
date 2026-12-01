@@ -154,11 +154,11 @@ func (s *Store) FXRateOnOrBefore(ctx context.Context, from domain.Currency, to d
 	case !fromFound && !toFound:
 		return 0, fmt.Errorf("fx %s->%s on %s: %w", from, to, date, domain.ErrNotFound)
 	case fromFound && !toFound:
-		return fromRate, nil
+		return invertRate(fromRate)
 	case !fromFound && toFound:
-		return invertRate(toRate)
+		return toRate, nil
 	default:
-		return divideRates(fromRate, toRate)
+		return divideRates(toRate, fromRate)
 	}
 }
 
@@ -199,9 +199,9 @@ func invertRate(rate domain.Rate) (domain.Rate, error) {
 	return domain.NewRate(scaled)
 }
 
-func divideRates(fromRate, toRate domain.Rate) (domain.Rate, error) {
-	num := new(big.Int).Mul(big.NewInt(fromRate.Scaled()), big.NewInt(domain.RateScale))
-	den := big.NewInt(toRate.Scaled())
+func divideRates(numRate, denRate domain.Rate) (domain.Rate, error) {
+	num := new(big.Int).Mul(big.NewInt(numRate.Scaled()), big.NewInt(domain.RateScale))
+	den := big.NewInt(denRate.Scaled())
 	scaled, err := domain.RoundDiv(num, den)
 	if err != nil {
 		return 0, err

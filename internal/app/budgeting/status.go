@@ -199,7 +199,7 @@ func (s *Service) toBase(ctx context.Context, r app.Repos, m domain.Money, date 
 	if err != nil {
 		return domain.Money{}, fmt.Errorf("look up %s rate: %w", m.Currency(), err)
 	}
-	return domain.Convert(m, fx.Rate, s.cfg.BaseCurrency)
+	return domain.ConvertToBase(m, fx.Rate, s.cfg.BaseCurrency)
 }
 
 // rows feeds the engine with base-currency rows (one per split when split). The period itself
