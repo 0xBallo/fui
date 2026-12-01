@@ -57,7 +57,7 @@ func (b *builder) addLoans(ctx context.Context) error {
 				g.insts = append(g.insts, rec.Installment)
 				continue
 			}
-			b.warn(b.st.inst[rec.Installment], "installment skipped: no schedule for account %q", rec.Installment.Account)
+			b.warnLoan(b.st.inst[rec.Installment], "installment skipped: no schedule for account %q", rec.Installment.Account)
 		}
 	}
 	if len(groups) == 0 {
@@ -128,7 +128,7 @@ func (b *builder) loanAccount(ctx context.Context, g *loanGroup) (*acctInfo, str
 	ref := g.rec.Account
 	info := b.accts[ref]
 	if info == nil || !info.resolved() {
-		b.warn(g.line, "schedule skipped: account %q is unresolved", ref)
+		b.warnLoan(g.line, "schedule skipped: account %q is unresolved", ref)
 		return nil, "", false, nil
 	}
 	kind, name := domain.AccountKind(info.rec.Kind), strings.TrimSpace(info.rec.Name)
@@ -140,7 +140,7 @@ func (b *builder) loanAccount(ctx context.Context, g *loanGroup) (*acctInfo, str
 		kind, name = a.Kind, a.Name
 	}
 	if kind != domain.AccountLoan {
-		b.warn(g.line, "schedule skipped: account %q is not a loan account", ref)
+		b.warnLoan(g.line, "schedule skipped: account %q is not a loan account", ref)
 		return nil, "", false, nil
 	}
 	return info, name, true, nil
@@ -150,23 +150,23 @@ func (b *builder) loanAccount(ctx context.Context, g *loanGroup) (*acctInfo, str
 func (b *builder) loanVersion(g *loanGroup, cur domain.Currency) (lending.ImportedVersion, bool) {
 	from, err := domain.ParseDate(g.rec.ValidFrom)
 	if err != nil {
-		b.warn(g.line, "schedule skipped: valid_from: %v", err)
+		b.warnLoan(g.line, "schedule skipped: valid_from: %v", err)
 		return lending.ImportedVersion{}, false
 	}
 	rate, err := domain.NewAnnualRate(g.rec.Rate)
 	if err != nil {
-		b.warn(g.line, "schedule skipped: rate: %v", err)
+		b.warnLoan(g.line, "schedule skipped: rate: %v", err)
 		return lending.ImportedVersion{}, false
 	}
 	if len(g.insts) == 0 {
-		b.warn(g.line, "schedule skipped: no installments")
+		b.warnLoan(g.line, "schedule skipped: no installments")
 		return lending.ImportedVersion{}, false
 	}
 	v := lending.ImportedVersion{ValidFrom: from, Rate: rate, RateType: domain.RateType(g.rec.RateType)}
 	for _, in := range g.insts {
 		inst, err := InstallmentFromRecord(*in, cur)
 		if err != nil {
-			b.warn(b.st.inst[in], "schedule skipped: installment: %v", err)
+			b.warnLoan(b.st.inst[in], "schedule skipped: installment: %v", err)
 			return lending.ImportedVersion{}, false
 		}
 		v.Installments = append(v.Installments, inst)
@@ -207,22 +207,22 @@ func (b *builder) newLoanRow(row LoanPlanRow, g *loanGroup, info *acctInfo, name
 		}
 	}
 	if len(missing) > 0 {
-		b.warn(g.line, "loan not created: schedule lacks %s", strings.Join(missing, ", "))
+		b.warnLoan(g.line, "loan not created: schedule lacks %s", strings.Join(missing, ", "))
 		return LoanPlanRow{}, false, nil
 	}
 	disbursed, err := domain.ParseDate(rec.DisbursedOn)
 	if err != nil {
-		b.warn(g.line, "loan not created: disbursed_on: %v", err)
+		b.warnLoan(g.line, "loan not created: disbursed_on: %v", err)
 		return LoanPlanRow{}, false, nil
 	}
 	debit, debitRef, ok := b.debitAccount(rec.DebitAccount)
 	if !ok {
-		b.warn(g.line, "loan not created: debit account %q not found", rec.DebitAccount)
+		b.warnLoan(g.line, "loan not created: debit account %q not found", rec.DebitAccount)
 		return LoanPlanRow{}, false, nil
 	}
 	principal, err := domain.NewMoney(rec.Principal, info.cur)
 	if err != nil {
-		b.warn(g.line, "loan not created: principal: %v", err)
+		b.warnLoan(g.line, "loan not created: principal: %v", err)
 		return LoanPlanRow{}, false, nil
 	}
 	loan, err := domain.NewLoan(domain.Loan{
@@ -230,15 +230,15 @@ func (b *builder) newLoanRow(row LoanPlanRow, g *loanGroup, info *acctInfo, name
 		DisbursedOn: disbursed, TermMonths: rec.TermMonths, RateType: domain.RateType(rec.RateType), DebitAccount: debit,
 	})
 	if err != nil {
-		b.warn(g.line, "loan not created: %v", err)
+		b.warnLoan(g.line, "loan not created: %v", err)
 		return LoanPlanRow{}, false, nil
 	}
 	if slices.ContainsFunc(loans, func(l domain.Loan) bool { return strings.EqualFold(l.Name, loan.Name) }) {
-		b.warn(g.line, "loan not created: a loan named %q already exists", loan.Name)
+		b.warnLoan(g.line, "loan not created: a loan named %q already exists", loan.Name)
 		return LoanPlanRow{}, false, nil
 	}
 	if row.Version.ValidFrom.Before(disbursed) {
-		b.warn(g.line, "loan not created: valid_from is before disbursed_on")
+		b.warnLoan(g.line, "loan not created: valid_from is before disbursed_on")
 		return LoanPlanRow{}, false, nil
 	}
 	if info.create {
@@ -296,4 +296,10 @@ func (p *ImportPlan) loansChange() (app.Change, bool) {
 		Fields:  map[string]any{"count": versions, "new": created},
 		Summary: fmt.Sprintf("create/update %d loans", versions),
 	}, true
+}
+
+// warnLoan is warn for a loan record the plan skips: the apply reports it too.
+func (b *builder) warnLoan(line int, format string, args ...any) {
+	b.warn(line, format, args...)
+	b.plan.LoanWarnings = append(b.plan.LoanWarnings, b.plan.Warnings[len(b.plan.Warnings)-1])
 }

@@ -42,11 +42,22 @@ func parseInstallmentsFile(path string, currency domain.Currency) ([]domain.Inst
 	}
 	defer fh.Close() //nolint:errcheck // read-only file
 
-	var out []domain.Installment
+	var recs []fuiproto.Record
 	for rec, err := range fuiproto.DecodeJSONL(fh) {
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
+		recs = append(recs, rec)
+	}
+	// A bare list of installments is accepted as is; a full stream (it starts with meta) must be
+	// well-formed: end last with matching counters, schedule before its installments, on a loan account.
+	if len(recs) > 0 && recs[0].Type == fuiproto.RecordTypeMeta {
+		if err := validateLoanStream(recs); err != nil {
+			return nil, fmt.Errorf("invalid stream %s: %w", path, err)
+		}
+	}
+	var out []domain.Installment
+	for _, rec := range recs {
 		if rec.Installment == nil {
 			continue
 		}
@@ -58,6 +69,28 @@ func parseInstallmentsFile(path string, currency domain.Currency) ([]domain.Inst
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Due.Before(out[j].Due) })
 	return out, nil
+}
+
+// validateLoanStream runs the protocol validation over recs and fails on any structural or row error.
+func validateLoanStream(recs []fuiproto.Record) error {
+	res, err := fuiproto.ValidateStream(func(yield func(fuiproto.Record, error) bool) {
+		for _, r := range recs {
+			if !yield(r, nil) {
+				return
+			}
+		}
+	})
+	if err != nil {
+		return &domain.Error{Code: domain.CodeInvalidValue, Message: err.Error(), Details: map[string]any{"field": "import"}}
+	}
+	if len(res.RowErrors) > 0 {
+		row := res.RowErrors[0]
+		return &domain.Error{
+			Code: domain.CodeInvalidValue, Message: fmt.Sprintf("line %d: %s", row.Line, row.Message),
+			Details: map[string]any{"field": "import"},
+		}
+	}
+	return nil
 }
 
 // accountNameByID resolves the debit account name for a loan: Loan.DebitAccount is only an ID,
