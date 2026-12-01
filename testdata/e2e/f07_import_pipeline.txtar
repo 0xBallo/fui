@@ -34,6 +34,37 @@ stdout '"transactions":1'
 exec fui import short.csv --connector csv --profile bank_c --account 'Conto C' --dry-run --json
 stdout '"errors":1'
 
+# S06.B1: two records of one file with the same fingerprint (different ids): the second is a duplicate.
+exec fui init --currency EUR --yes
+exec fui import fp-same.fui.jsonl --create-accounts --dry-run --json
+stdout '"new":1,"duplicate":1'
+exec fui import fp-same.fui.jsonl --create-accounts --yes --json
+stdout '"transactions":1'
+
+# S06.B2: same account and amount within 2 days is doubtful, inside a file and against the archive.
+exec fui import doubt.fui.jsonl --create-accounts --dry-run --json
+stdout '"new":1,"duplicate":0,"doubtful":1'
+exec fui import doubt.fui.jsonl --create-accounts --yes
+exec fui import doubt2.fui.jsonl --dry-run --json
+stdout '"doubtful":1'
+
+-- fp-same.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"fp-same.fui.jsonl"}}
+{"type":"account","ref":"fp","name":"Fp","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"fp","id":"a1","date":"2026-04-10","amount":-500,"currency":"EUR","description":"PUB  obrien","status":"booked"}
+{"type":"transaction","account":"fp","id":"a2","date":"2026-04-10","amount":-500,"currency":"EUR","description":"Pub obrien","status":"booked"}
+{"type":"end","transactions":2,"errors":0}
+-- doubt.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"doubt.fui.jsonl"}}
+{"type":"account","ref":"dd","name":"Dd","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"dd","id":"c1","date":"2026-04-11","amount":-4242,"currency":"EUR","description":"Alpha","status":"booked"}
+{"type":"transaction","account":"dd","id":"c2","date":"2026-04-12","amount":-4242,"currency":"EUR","description":"Beta","status":"booked"}
+{"type":"end","transactions":2,"errors":0}
+-- doubt2.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"doubt2.fui.jsonl"}}
+{"type":"account","ref":"dd","name":"Dd","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"dd","id":"c3","date":"2026-04-13","amount":-4242,"currency":"EUR","description":"Gamma","status":"booked"}
+{"type":"end","transactions":1,"errors":0}
 -- usd.csv --
 Date,Description,Amount
 2026-03-01,Coffee,-3.50

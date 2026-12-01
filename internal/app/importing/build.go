@@ -73,6 +73,12 @@ type acctInfo struct {
 // resolved reports whether the account is known, or will be once the import is applied.
 func (a *acctInfo) resolved() bool { return a.mapped || a.create }
 
+// streamKey identifies the rows of one account with the same amount.
+type streamKey struct {
+	account domain.AccountID
+	amount  int64
+}
+
 type balPoint struct {
 	line          int
 	date          domain.Date
@@ -98,10 +104,13 @@ type builder struct {
 	secs        map[string]domain.Security // by security identity key
 	existingOps map[string]bool            // security operation keys without cash link
 	seenExt     map[string]bool
-	ibans       map[int]string // counterparty IBAN by row index
-	bal         map[string][]balPoint
-	txIndex     map[string]int // stream transaction id -> plan row index
-	pseudo      domain.AccountID
+	// Rows classified so far, for dedup inside the stream: fingerprints and dates by amount.
+	streamFP      map[string]bool
+	streamAmounts map[streamKey]map[domain.Date]bool
+	ibans         map[int]string // counterparty IBAN by row index
+	bal           map[string][]balPoint
+	txIndex       map[string]int // stream transaction id -> plan row index
+	pseudo        domain.AccountID
 }
 
 func newBuilder(r app.Repos, req PlanRequest, st stream, today domain.Date) *builder {
@@ -111,7 +120,7 @@ func newBuilder(r app.Repos, req PlanRequest, st stream, today domain.Date) *bui
 		payees: map[string]domain.Payee{}, newPayees: map[string]bool{},
 		tags: map[string]domain.Tag{}, newTags: map[string]bool{},
 		secs: map[string]domain.Security{}, existingOps: map[string]bool{},
-		seenExt: map[string]bool{}, ibans: map[int]string{}, bal: map[string][]balPoint{}, txIndex: map[string]int{},
+		seenExt: map[string]bool{}, streamFP: map[string]bool{}, streamAmounts: map[streamKey]map[domain.Date]bool{}, ibans: map[int]string{}, bal: map[string][]balPoint{}, txIndex: map[string]int{},
 	}
 }
 
