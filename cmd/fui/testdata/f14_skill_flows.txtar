@@ -1,0 +1,29 @@
+# F14: flows documented in the agent skill work as written.
+exec fui init --preset expense --currency EUR
+exec fui account add Checking --kind checking --currency EUR --opening-balance 1000
+exec fui add -- -10,00 One -a Checking --date 2026-01-05
+exec fui add -- -20,00 Two -a Checking --date 2026-01-06
+exec fui add -- -5,00 Three -c Groceries -a Checking --date 2026-01-07
+
+# uncategorized review uses --uncategorized; the pseudo-category name is refused
+exec fui tx list --uncategorized --json
+stdout 'One'
+! stdout 'Three'
+! exec fui tx list --category Uncategorized --json
+
+# export --all writes dump.json by default
+exec fui export --all --output dump
+exists dump/dump.json
+exec fui restore dump/dump.json --dry-run
+
+# several ticks in one comma list
+exec fui reconcile Checking --balance 975,00 --date 2026-01-10 --tick 1,2,3 --dry-run
+stdout 'Ticked transactions: 3'
+
+# a budget created with --month applies to that month only, with no carry-in
+exec fui budget set Groceries 400 --month 2026-11 --yes
+exec fui budget status --month 2026-11 --json
+stdout '"amount":40000'
+stdout '"carry_in":0'
+exec fui budget status --month 2026-12 --json
+stdout '"amount":0'

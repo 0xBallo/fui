@@ -28,7 +28,7 @@ func newExportCmd(deps *Deps) *cobra.Command {
 		},
 	}
 	registerFilterFlags(cmd)
-	cmd.Flags().String("format", "csv", "csv, json or fui (fui only without --all)")
+	cmd.Flags().String("format", "csv", "csv, json or fui (fui only without --all; --all defaults to json)")
 	cmd.Flags().Bool("all", false, "dump the full archive into --output, one file per entity")
 	cmd.Flags().String("output", "", "output file (export) or directory (--all); stdout when omitted")
 	return cmd
@@ -44,6 +44,9 @@ func runExport(cmd *cobra.Command, deps *Deps) error {
 		return err
 	}
 	format, _ := cmd.Flags().GetString("format")
+	if all, _ := cmd.Flags().GetBool("all"); all && !cmd.Flags().Changed("format") {
+		format = string(importing.DumpJSON) // the full dump is dump.json unless another format is asked
+	}
 	all, _ := cmd.Flags().GetBool("all")
 	output, _ := cmd.Flags().GetString("output")
 	ctx := cmd.Context()
