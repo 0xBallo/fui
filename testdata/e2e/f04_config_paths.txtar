@@ -1,0 +1,56 @@
+# F04: relative archive paths, init validation, config warnings and log redaction.
+
+# Relative --db and FUI_DB paths are accepted.
+exec fui --db rel.db init --currency EUR
+exists rel.db
+exec fui --db ./sub/alt.db account list
+exists sub/alt.db
+env FUI_DB=envrel.db
+exec fui account list
+exists envrel.db
+env FUI_DB=
+
+# A relative restore source works too, and a non-database file reports the real cause.
+exec fui backup --json
+exec fui restore xdg/data/fui/backups/fui-20260115-000000-manual.db --yes
+! exec fui restore notadb.txt --yes
+! stderr 'invalid uri authority'
+
+# A failed init --currency leaves no config or categories behind.
+rm xdg/config/fui/config.toml
+! exec fui init --currency EURO
+! exists xdg/config/fui/config.toml
+
+# Debug logs hold the verb, never amounts, descriptions or payees.
+exec fui init --currency EUR
+exec fui account add Checking --kind checking --currency EUR
+env FUI_LOG=debug
+exec fui add -- -7,77 SecretDescr --account Checking --payee SecretPayee
+env FUI_LOG=
+grep 'executing command' xdg/state/fui/fui.log
+! grep 'SecretDescr|SecretPayee|7,77' xdg/state/fui/fui.log
+
+# An unknown key in config.toml is reported as a warning in the log.
+cp unknown.toml xdg/config/fui/config.toml
+exec fui account list
+grep 'not_a_key' xdg/state/fui/fui.log
+# config set refuses to silently drop it.
+! exec fui config set currency EUR
+stderr 'not_a_key'
+
+# An invalid import profile value is rejected and leaves the config usable.
+rm xdg/config/fui/config.toml
+exec fui import detect bank.csv --save bank
+! exec fui config set import.profiles.bank.date_format ''
+stderr 'date_format'
+exec fui account list
+
+-- unknown.toml --
+currency = "EUR"
+not_a_key = 1
+-- bank.csv --
+Booking date,Description,Amount
+05/01/2026,Rent,"-30,00"
+25/01/2026,Salary,"1500,00"
+-- notadb.txt --
+hello

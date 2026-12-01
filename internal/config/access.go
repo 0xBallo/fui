@@ -145,14 +145,39 @@ func SetInFile(path, key, value string) error {
 			if !errors.As(decodeErr, &sme) {
 				return fmt.Errorf("decode config file %q: %w", path, decodeErr)
 			}
+			// Saving would drop the unknown keys silently: refuse and let the user decide.
+			keys := make([]string, 0, len(sme.Errors))
+			for _, de := range sme.Errors {
+				keys = append(keys, strings.Join(de.Key(), "."))
+			}
+			return fmt.Errorf("config file %q has unknown keys (%s): remove them before using config set", path, strings.Join(keys, ", "))
 		}
 	}
 
+	// A profile is built key by key, so an incomplete one is allowed; a complete one must stay
+	// valid, or every later command would fail on it.
+	name, hadProfile := profileOf(key)
+	before, existed := fileCfg.Import.Profiles[name]
+	wasValid := hadProfile && existed && validateProfiles(map[string]CSVProfile{name: before}) == nil
 	if err := fileCfg.applyKey(key, value); err != nil {
 		return err
 	}
+	if wasValid {
+		if err := validateProfiles(map[string]CSVProfile{name: fileCfg.Import.Profiles[name]}); err != nil {
+			return err
+		}
+	}
 
 	return fileCfg.SaveToFile(path)
+}
+
+// profileOf returns the profile name of an "import.profiles.<name>.<field>" key.
+func profileOf(key string) (string, bool) {
+	parts := strings.Split(key, ".")
+	if len(parts) != 4 || parts[0] != "import" || parts[1] != "profiles" {
+		return "", false
+	}
+	return parts[2], true
 }
 
 // Set updates the value of a dotted key, validates it, persists the changes to c.ConfigFile

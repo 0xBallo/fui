@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"sync"
 
 	"github.com/0xballo/fui/internal/app"
@@ -198,6 +199,10 @@ func sqliteDSN(path string, immediateTxLock bool) string {
 		values.Set("_txlock", "immediate")
 	}
 
+	// A relative path would be rendered as "file://rel.db", i.e. an authority; make it absolute.
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
 	u := url.URL{
 		Scheme:   "file",
 		Path:     path,

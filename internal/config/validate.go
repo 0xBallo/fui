@@ -54,6 +54,9 @@ func (c *Config) Validate() error {
 	return validateProfiles(c.Import.Profiles)
 }
 
+// ValidateCurrency checks a base currency value (3 upper-case letters), as config validation does.
+func ValidateCurrency(curr string) error { return validateCurrency(curr) }
+
 func validateCurrency(curr string) error {
 	if len(curr) != 3 {
 		return fmt.Errorf("invalid value for key %q: %q (expected 3-letter ISO code)", "currency", curr)

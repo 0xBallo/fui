@@ -87,7 +87,13 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		catchUp(ctx, logger, cfg, appClock, deps, args)
 	}
 
-	logger.Debug("executing command", "args", args)
+	// Arguments carry amounts, descriptions and payees: only the verb is logged unless the user
+	// opted in with FUI_LOG_SENSITIVE.
+	if cfg.LogSensitive {
+		logger.Debug("executing command", "args", args)
+	} else {
+		logger.Debug("executing command", "verb", firstVerb(args), "argc", len(args))
+	}
 	return cli.Execute(ctx, deps, args)
 }
 
