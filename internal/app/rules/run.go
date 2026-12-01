@@ -48,7 +48,7 @@ func (s *Service) Test(ctx context.Context, req TestRequest) (TestResult, error)
 				rules[i].Conditions.Amount = domain.RuleAmountRange{}
 			}
 		}
-		res, err := domain.Apply(rules, tx, domain.NormalizeDescription(tx.Description))
+		res, err := domain.ApplyWithHint(rules, tx, domain.NormalizeDescription(tx.Description), tx.CategoryHint)
 		if err != nil {
 			return err
 		}
@@ -176,7 +176,7 @@ func (s *Service) PlanApply(ctx context.Context, req ApplyRequest) (ApplyPlan, e
 
 // effect fills the unset fields of tx from the rules and reports whether anything changed.
 func effect(ctx context.Context, r app.Repos, rules []domain.Rule, tx domain.Transaction) (TxEffect, bool, error) {
-	res, err := domain.Apply(rules, tx, domain.NormalizeDescription(tx.Description))
+	res, err := domain.ApplyWithHint(rules, tx, domain.NormalizeDescription(tx.Description), tx.CategoryHint)
 	if err != nil {
 		return TxEffect{}, false, fmt.Errorf("transaction %d: %w", tx.ID, err)
 	}

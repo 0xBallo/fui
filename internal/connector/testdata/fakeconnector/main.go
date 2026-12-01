@@ -64,9 +64,11 @@ func fetch() {
 	acct := fuiproto.Record{Type: fuiproto.RecordTypeAccount, Account: &fuiproto.AccountRecord{
 		Ref: "fake", Name: "Fake", Currency: "EUR", Kind: fuiproto.AccountKindChecking,
 	}}
+	n := 0
 	tx := func(id, desc string) fuiproto.Record {
+		n++ // dates ten days apart, so that the rows are not doubtful of one another
 		return fuiproto.Record{Type: fuiproto.RecordTypeTransaction, Transaction: &fuiproto.TransactionRecord{
-			Account: "fake", ID: id, Date: "2026-10-01", Amount: -100, Currency: "EUR", Description: desc,
+			Account: "fake", ID: id, Date: fmt.Sprintf("2026-10-%02d", 1+10*(n-1)%30), Amount: -100, Currency: "EUR", Description: desc,
 			Status: fuiproto.TransactionStatusBooked,
 		}}
 	}

@@ -45,8 +45,10 @@ func drawStream(t *rapid.T, withCategories bool) (sliceSource, int) {
 	}
 	firstTx := -1
 	hadPayee, hadTags, hadSplits := false, false, false
-	for range nTx {
-		desc := strings.Join(rapid.SliceOfN(rapid.SampledFrom(words), 1, 3).Draw(t, "words"), " ")
+	for idx := range nTx {
+		// The index keeps descriptions unique: two rows of one stream with the same account, day,
+		// amount and description are duplicates of each other.
+		desc := strings.Join(rapid.SliceOfN(rapid.SampledFrom(words), 1, 3).Draw(t, "words"), " ") + " " + string(rune('a'+idx))
 		cat, payee, txTags := "", "", []string(nil)
 		if withCategories {
 			cat = rapid.SampledFrom(append([]string{""}, catNames...)).Draw(t, "category")

@@ -74,5 +74,11 @@ func (s *Service) DetectCSV(ctx context.Context, file string) (CSVSuggestion, er
 	if err != nil {
 		return CSVSuggestion{}, fmt.Errorf("detect csv %s: %w", file, err)
 	}
+	// Nothing that looks like a date or an amount: not a bank statement, so no profile to suggest.
+	p := sug.Profile
+	if p.DateColumn == "" && p.AmountColumn == "" && p.DebitColumn == "" && p.CreditColumn == "" {
+		return CSVSuggestion{}, newError(domain.ErrInvalidValue, map[string]any{"field": "file"},
+			"%s does not look like a CSV bank statement: no date or amount column found", file)
+	}
 	return sug, nil
 }

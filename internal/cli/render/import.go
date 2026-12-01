@@ -283,6 +283,8 @@ type ImportResultDTO struct {
 	BackupPath   string `json:"backup_path,omitempty"`
 	// Warnings lists what the apply skipped, e.g. records of modules left disabled.
 	Warnings []RowWarningDTO `json:"warnings,omitempty"`
+	// Errors lists the source records left out because they could not be imported.
+	Errors []RowErrorDTO `json:"errors,omitempty"`
 }
 
 func importResultDTO(res importing.ImportResult) ImportResultDTO {
@@ -292,6 +294,9 @@ func importResultDTO(res importing.ImportResult) ImportResultDTO {
 	}
 	for _, w := range res.Warnings {
 		dto.Warnings = append(dto.Warnings, RowWarningDTO{Line: w.Line, Message: w.Message})
+	}
+	for _, e := range res.Errors {
+		dto.Errors = append(dto.Errors, RowErrorDTO{Line: e.Line, Message: e.Message})
 	}
 	if res.Batch.ID != 0 {
 		dto.BatchID = int64(res.Batch.ID)
@@ -319,6 +324,11 @@ func WriteImportResult(w io.Writer, f Format, res importing.ImportResult) error 
 	}
 	if err != nil {
 		return err
+	}
+	for _, x := range res.Errors {
+		if _, werr := fmt.Fprintf(w, "error: line %d: %s (row skipped)\n", x.Line, x.Message); werr != nil {
+			return fmt.Errorf("write import error: %w", werr)
+		}
 	}
 	for _, x := range res.Warnings {
 		if _, werr := fmt.Fprintf(w, "warning: line %d: %s\n", x.Line, x.Message); werr != nil {

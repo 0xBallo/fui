@@ -336,7 +336,7 @@ func (d exportData) writeFUI(w io.Writer) error {
 	}
 	for _, a := range written {
 		recs = append(recs, fuiproto.Record{Type: fuiproto.RecordTypeAccount, Account: &fuiproto.AccountRecord{
-			Ref: accountRef(a), Name: a.Name, Currency: a.Currency.Code(), Kind: protoKind(a.Kind),
+			Ref: accountRef(a), Name: a.Name, Currency: a.Currency.Code(), Kind: protoKind(a.Kind), IBAN: a.IBAN,
 		}})
 	}
 	recs = append(recs, d.loanRecords()...)
@@ -404,6 +404,8 @@ func (d exportData) fuiTx(t domain.Transaction) *fuiproto.TransactionRecord {
 		rec.Original = &fuiproto.OriginalAmount{Amount: t.Original.Minor(), Currency: t.Original.Currency().Code()}
 	}
 	rec.Raw = parseRaw(t.Raw)
+	rec.CategoryHint = t.CategoryHint
+	rec.CounterpartyIBAN = t.CounterpartyIBAN
 	if rec.ID == "" {
 		rec.ID = "fui-" + strconv.FormatInt(int64(t.ID), 10)
 	}

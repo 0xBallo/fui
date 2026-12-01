@@ -132,6 +132,11 @@ type ImportBatch struct {
 	UpdatedAt    string
 }
 
+type ImportBatchFloor struct {
+	ID     int64
+	LastID int64
+}
+
 type Loan struct {
 	ID                 int64
 	Kind               string
@@ -340,6 +345,8 @@ type Transaction struct {
 	OriginalAmountMinor sql.NullInt64
 	OriginalCurrency    sql.NullString
 	Raw                 sql.NullString
+	CategoryHint        sql.NullString
+	CounterpartyIban    sql.NullString
 }
 
 type TransactionSplit struct {

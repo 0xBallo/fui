@@ -31,6 +31,7 @@ func newImportCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().String("connector", "", "connector name (default: fui for .fui.jsonl files)")
 	cmd.Flags().String("profile", "", "csv profile name (import.profiles.<name>)")
 	cmd.Flags().String("account", "", "connector account ref or name (csv connector)")
+	cmd.Flags().String("currency", "", "ISO 4217 currency of the account (csv connector; default: profile currency, then base currency)")
 	cmd.Flags().StringArray("map", nil, "bind a connector ref to an account: ref=account (repeatable)")
 	cmd.Flags().Bool("create-accounts", false, "create accounts for refs still unmapped")
 	cmd.Flags().String("since", "", "only fetch records on or after this date")
@@ -136,6 +137,9 @@ func fetchRequest(cmd *cobra.Command, file string) fuiproto.FetchRequest {
 	// External connectors run in another working directory, so the path must not stay relative.
 	if abs, err := filepath.Abs(file); err == nil {
 		file = abs
+	}
+	if currency, _ := cmd.Flags().GetString("currency"); currency != "" {
+		config["currency"] = currency
 	}
 	fetch := fuiproto.FetchRequest{File: &file, Config: config}
 	if since, _ := cmd.Flags().GetString("since"); since != "" {

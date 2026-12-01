@@ -21,6 +21,7 @@ INSERT INTO rules (id, name, priority, enabled, conditions, actions)
 INSERT INTO transfer_groups (id, fee_minor, fee_currency) VALUES (1, 100, 'EUR');
 INSERT INTO import_batches (id, connector, source, source_sha256, imported_at)
     VALUES (1, 'csv', 'fixture.csv', 'abc', '2026-01-02T03:04:05Z');
+INSERT INTO import_batch_floor (id, last_id) VALUES (1, 1);
 INSERT INTO fx_rates (id, currency, date, rate_scaled) VALUES (1, 'USD', '2026-01-02', 1100000);
 INSERT INTO securities (id, name, ticker, kind, currency, quantity_scale)
     VALUES (1, 'Fixture ETF', 'FETF', 'etf', 'EUR', 2);

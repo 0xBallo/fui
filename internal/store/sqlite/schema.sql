@@ -56,6 +56,11 @@ CREATE TABLE import_batches (
 CREATE INDEX idx_import_batches_sha_imported_at
     ON import_batches (source_sha256, imported_at DESC, id DESC);
 
+CREATE TABLE import_batch_floor (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    last_id INTEGER NOT NULL
+) STRICT;
+
 CREATE TABLE fx_rates (
     id INTEGER PRIMARY KEY,
     currency TEXT NOT NULL CHECK (length(currency) = 3),
@@ -330,7 +335,7 @@ CREATE TABLE transactions (
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     search_text TEXT NOT NULL DEFAULT '', -- appended last by 0003; later migrations append new columns
     recurrence_id INTEGER REFERENCES recurrences (id) ON DELETE SET NULL,
-    due_date TEXT CHECK (due_date IS NULL OR length(due_date) = 10), original_amount_minor INTEGER, original_currency TEXT CHECK ((original_currency IS NULL) = (original_amount_minor IS NULL) AND (original_currency IS NULL OR length(original_currency) = 3)), raw TEXT CHECK (raw IS NULL OR json_valid(raw)),
+    due_date TEXT CHECK (due_date IS NULL OR length(due_date) = 10), original_amount_minor INTEGER, original_currency TEXT CHECK ((original_currency IS NULL) = (original_amount_minor IS NULL) AND (original_currency IS NULL OR length(original_currency) = 3)), raw TEXT CHECK (raw IS NULL OR json_valid(raw)), category_hint TEXT, counterparty_iban TEXT,
     UNIQUE (account_id, external_id)
 ) STRICT;
 

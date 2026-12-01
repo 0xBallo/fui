@@ -74,6 +74,7 @@ func newConnectorTestCmd(deps *Deps) *cobra.Command {
 	}
 	cmd.Flags().String("profile", "", "csv profile name (import.profiles.<name>)")
 	cmd.Flags().String("account", "", "connector account ref or name (csv connector)")
+	cmd.Flags().String("currency", "", "ISO 4217 currency of the account (csv connector)")
 	cmd.Flags().String("since", "", "only fetch records on or after this date")
 	return cmd
 }

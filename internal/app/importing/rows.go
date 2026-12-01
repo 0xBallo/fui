@@ -292,6 +292,10 @@ func convert(rec *fuiproto.TransactionRecord, info *acctInfo) (domain.Transactio
 		}
 		t.Original = &om
 	}
+	t.CategoryHint = strings.TrimSpace(rec.CategoryHint)
+	if iban, err := domain.ParseIBAN(rec.CounterpartyIBAN); err == nil {
+		t.CounterpartyIBAN = iban
+	}
 	if t.Raw, err = compactRaw(rec.Raw); err != nil {
 		return domain.Transaction{}, err
 	}
@@ -394,7 +398,7 @@ func (b *builder) notePoint(rec *fuiproto.TransactionRecord, line int, tx domain
 }
 
 // classify deduplicates the row against the archive (external id, then fingerprint, then the
-// ±2 days window) and against the rows already seen in the same stream by external id.
+// ±2 days window) and against the rows already seen in the same stream.
 func (b *builder) classify(ctx context.Context, row *Row, info *acctInfo) error {
 	if ext := row.Tx.ExternalID; ext != "" {
 		key := row.AccountRef + "\x00" + ext
@@ -404,19 +408,53 @@ func (b *builder) classify(ctx context.Context, row *Row, info *acctInfo) error 
 		}
 		b.seenExt[key] = true
 	}
-	if info.id < 0 {
-		return nil // account not created yet: nothing to compare with
-	}
-	existing, err := b.existing(ctx, row.Tx)
-	if err != nil {
-		return err
+	var existing []domain.Transaction
+	if info.id > 0 { // a placeholder id is an account not created yet: nothing in the archive
+		var err error
+		if existing, err = b.existing(ctx, row.Tx); err != nil {
+			return err
+		}
 	}
 	res, err := domain.ClassifyDedup(row.Tx, existing)
 	if err != nil {
 		return fmt.Errorf("deduplicate line %d: %w", row.Line, err)
 	}
 	row.Class, row.Matched = res.Class, res.Matched
-	row.Include = res.Class != domain.DedupDuplicate
+	if err := b.classifyInStream(row); err != nil {
+		return err
+	}
+	row.Include = row.Class != domain.DedupDuplicate
+	return nil
+}
+
+// classifyInStream applies the dedup rules to the rows of the same stream seen before row: the
+// same fingerprint makes it a duplicate, the same amount within ±2 days a doubtful row.
+func (b *builder) classifyInStream(row *Row) error {
+	tx := row.Tx
+	fp, err := domain.Fingerprint(tx.AccountID, tx.Date, tx.Amount, tx.Description)
+	if err != nil {
+		return fmt.Errorf("fingerprint line %d: %w", row.Line, err)
+	}
+	near := false
+	key := streamKey{account: tx.AccountID, amount: tx.Amount.Minor()}
+	for off := -2; off <= 2 && !near; off++ {
+		d, err := tx.Date.AddDays(off)
+		if err != nil {
+			return fmt.Errorf("dedup window line %d: %w", row.Line, err)
+		}
+		near = b.streamAmounts[key][d]
+	}
+	switch {
+	case b.streamFP[fp]:
+		row.Class = domain.DedupDuplicate
+	case near && row.Class == domain.DedupNew:
+		row.Class = domain.DedupDoubtful
+	}
+	b.streamFP[fp] = true
+	if b.streamAmounts[key] == nil {
+		b.streamAmounts[key] = map[domain.Date]bool{}
+	}
+	b.streamAmounts[key][tx.Date] = true
 	return nil
 }
 
@@ -608,14 +646,15 @@ func (b *builder) checkStatementBalance(ctx context.Context, bal fuiproto.Balanc
 }
 
 // refreshBalanceMismatches recomputes BalanceMismatches from BalanceChecks and the rows that are
-// currently included, so toggling a row keeps the preview coherent.
+// currently included, so toggling a row keeps the preview coherent. Pending rows are left out:
+// the bank's statement balance does not include them.
 func (p *ImportPlan) refreshBalanceMismatches() {
 	p.BalanceMismatches = nil
 	for _, c := range p.BalanceChecks {
 		computed := c.Base
 		for _, row := range p.Rows {
 			if row.AccountRef == c.AccountRef && row.Include && row.Class != domain.DedupDuplicate &&
-				row.ConfirmsPending == 0 && !row.Tx.Date.After(c.Date) {
+				row.ConfirmsPending == 0 && row.Tx.Status != domain.StatusPending && !row.Tx.Date.After(c.Date) {
 				computed += row.Tx.Amount.Minor()
 			}
 		}

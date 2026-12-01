@@ -139,7 +139,7 @@ func (r Registry) Describe(ctx context.Context, name string) (fuiproto.DescribeR
 			ConfigParams: []fuiproto.ConfigParam{
 				{Key: "profile", Type: "string", Required: true, Description: "name of the import.profiles.<name> section"},
 				{Key: "account", Type: "string", Description: "account ref and name, default the profile target_account"},
-				{Key: "currency", Type: "string", Description: "ISO 4217 code of the account, default the base currency"},
+				{Key: "currency", Type: "string", Description: "ISO 4217 code of the account, default the profile currency, then the base currency"},
 				{Key: "kind", Type: "string", Description: "account kind, default checking"},
 			},
 		}, nil
@@ -187,7 +187,7 @@ func (r Registry) openBuiltin(name string, req fuiproto.FetchRequest) (importing
 		}
 	}
 	src := CSVSource{
-		Profile: profile, File: *req.File, Account: str("account"), Currency: orDefault(str("currency"), r.Currency),
+		Profile: profile, File: *req.File, Account: str("account"), Currency: orDefault(str("currency"), orDefault(profile.Currency, r.Currency)),
 		Kind: fuiproto.AccountKind(str("kind")),
 	}
 	if req.Since != nil {

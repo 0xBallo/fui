@@ -102,6 +102,8 @@ type CSVProfile struct {
 	DecimalSeparator  string `toml:"decimal_separator"`
 	SkipRows          int    `toml:"skip_rows,omitempty"`
 	TargetAccount     string `toml:"target_account,omitempty"`
+	// Currency is the ISO 4217 code of the target account; the base currency when empty.
+	Currency string `toml:"currency,omitempty"`
 }
 
 // BackupConfig holds backup rotation settings.
