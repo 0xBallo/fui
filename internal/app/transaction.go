@@ -291,7 +291,7 @@ func (s *Service) txFilterSpec(req ListTxRequest, accts []domain.Account, cats [
 	if spec.To, err = s.optionalDate(req.To); err != nil {
 		return domain.TxFilterSpec{}, err
 	}
-	if spec.Month, err = s.optionalMonth(req.Month); err != nil {
+	if err = s.applyMonth(req, &spec); err != nil {
 		return domain.TxFilterSpec{}, err
 	}
 	selected := accts
@@ -352,6 +352,26 @@ func (s *Service) applyStatusAndKind(req ListTxRequest, spec *domain.TxFilterSpe
 		}
 		spec.Kinds = append(spec.Kinds, v)
 	}
+	return nil
+}
+
+// applyMonth sets spec's month. With a custom month start, --month is the accounting month, like
+// reports and budgets; combined with --from/--to/--year the spec keeps Month, so NewTxFilter
+// rejects the mix.
+func (s *Service) applyMonth(req ListTxRequest, spec *domain.TxFilterSpec) error {
+	month, err := s.optionalMonth(req.Month)
+	if err != nil {
+		return err
+	}
+	spec.Month = month
+	if month.IsZero() || s.cfg.MonthStartDay <= 1 || !spec.From.IsZero() || !spec.To.IsZero() || spec.Year != 0 {
+		return nil
+	}
+	p, err := domain.MonthPeriod(month, s.cfg.MonthStartDay)
+	if err != nil {
+		return fmt.Errorf("month: %w", err)
+	}
+	spec.From, spec.To, spec.Month = p.From(), p.To(), domain.Date{}
 	return nil
 }
 

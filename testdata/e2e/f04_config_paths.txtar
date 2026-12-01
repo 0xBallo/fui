@@ -45,6 +45,17 @@ exec fui import detect bank.csv --save bank
 stderr 'date_format'
 exec fui account list
 
+# tx list --month follows month_start_day, like reports and budgets.
+rm xdg/config/fui/config.toml
+exec fui init --currency EUR
+exec fui account add Main --kind checking --currency EUR --opening-balance 1000,00
+exec fui config set month_start_day 27
+exec fui add -- -20,00 earlier --date 2026-11-20 -a Main -c Dining
+exec fui add -- -30,00 later --date 2026-11-28 -a Main -c Dining
+exec fui tx list --month 2026-11
+stdout earlier
+! stdout later
+
 -- unknown.toml --
 currency = "EUR"
 not_a_key = 1

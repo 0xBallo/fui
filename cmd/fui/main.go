@@ -195,6 +195,7 @@ func wireStore(ctx context.Context, cfg *config.Config, appClock app.Clock, deps
 	}
 	deps.Service = app.New(store, appClock, store, app.Config{
 		Locale: domain.Locale(cfg.Locale), BaseCurrency: baseCurrency, Modules: modules,
+		MonthStartDay: cfg.MonthStartDay,
 	})
 	rep, err := newReporting(store, store, appClock, cfg, baseCurrency)
 	if err != nil {
