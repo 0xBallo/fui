@@ -118,8 +118,8 @@ func mapSpendingRows(rows []domain.CategoryTotal, categoryNames map[domain.Categ
 }
 
 // Spending reports what was spent in the period, in the base currency, grouped by req.GroupBy
-// (category by default) over the rows matching req.Filter. Only outflows count, net of refunds
-// (a refund reduces the spending of its group); transfers and investments are left out; split transactions count per split row.
+// (category by default) over the rows matching req.Filter. Only outflows count (refunds are not
+// netted); transfers and investments are left out; split transactions count per split row.
 // Rows are by descending total, period groupings chronologically. Grouping by tag counts a
 // transaction fully in each of its tags and in an "untagged" row, so tag rows may sum above
 // the total; the other groupings sum to it.
@@ -148,11 +148,9 @@ func (a *Analytics) Spending(ctx context.Context, req ReportRequest) (GroupedRes
 			if err != nil {
 				return err
 			}
-			refund := row.Kind == domain.KindRefund && base.Sign() > 0
-			if base.Sign() >= 0 && !refund {
+			if base.Sign() >= 0 {
 				continue
 			}
-			// A refund nets against what was spent, like budgets do.
 			spent, err := base.Neg()
 			if err != nil {
 				return err
@@ -160,12 +158,7 @@ func (a *Analytics) Spending(ctx context.Context, req ReportRequest) (GroupedRes
 			if total, err = total.Add(spent); err != nil {
 				return err
 			}
-			if refund {
-				err = g.addRefund(row, base)
-			} else {
-				err = g.add(row, base)
-			}
-			if err != nil {
+			if err := g.add(row, base); err != nil {
 				return err
 			}
 		}

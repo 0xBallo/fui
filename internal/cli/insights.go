@@ -69,7 +69,7 @@ func NewInsightsService(deps *Deps) (*reporting.Insights, error) {
 func newInsightsCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "insights",
-		Short: "Show automatic findings: anomalies, subscriptions and trends",
+		Short: "Show automatic findings: anomalies, subscriptions and trends (last complete month and the current one)",
 		Example: "  fui insights --json\n" +
 			"  fui insights --dismiss 1a2b3c4d5e6f7a8b\n" +
 			"  fui insights --accept 1a2b3c4d5e6f7a8b --yes",
@@ -112,6 +112,11 @@ func runInsights(cmd *cobra.Command, deps *Deps) error {
 			if err != nil {
 				return err
 			}
+			if !res.Created {
+				return writeInsightResult(deps, rt, map[string]any{
+					"accepted": accept, "created": false, "recurrence_id": int64(res.Recurrence.ID),
+				}, "Insight %s was already accepted as recurrence #%d: nothing created.\n", accept, int64(res.Recurrence.ID))
+			}
 			return writeInsightResult(deps, rt, map[string]any{
 				"accepted": accept, "created": res.Created, "recurrence_id": int64(res.Recurrence.ID),
 			}, "Accepted insight %s as recurrence #%d.\n", accept, int64(res.Recurrence.ID))
@@ -128,7 +133,9 @@ func runInsights(cmd *cobra.Command, deps *Deps) error {
 }
 
 func insightWrite(cmd *cobra.Command, deps *Deps, rt runtimeFlags, key, verb string, apply func() error) error {
-	plan := app.Plan{Changes: []app.Change{{
+	// Accepting creates a recurrence that will keep posting transactions: it needs an explicit
+	// confirmation (--yes, or the prompt on a terminal), like every bulk write.
+	plan := app.Plan{Bulk: verb == "accept", Changes: []app.Change{{
 		Op: app.OpUpdate, Entity: "insight", Summary: verb + " insight " + key, Fields: map[string]any{"key": key, "action": verb},
 	}}}
 	return writeChange(cmd, deps, rt, plan, apply)

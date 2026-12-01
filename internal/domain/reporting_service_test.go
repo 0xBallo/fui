@@ -20,14 +20,13 @@ func TestSpendingByCategory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The 5_000 refund nets against category 1.
-	if total.Minor() != 9_500 {
+	if total.Minor() != 14_500 {
 		t.Fatalf("total = %d", total.Minor())
 	}
 	if len(rows) != 2 {
 		t.Fatalf("rows = %d", len(rows))
 	}
-	if rows[0].CategoryID != 1 || rows[0].Total.Minor() != 5_000 {
+	if rows[0].CategoryID != 1 || rows[0].Total.Minor() != 10_000 {
 		t.Fatalf("row0 = %+v", rows[0])
 	}
 	if !rows[1].Uncategorized || rows[1].Total.Minor() != 4_500 {

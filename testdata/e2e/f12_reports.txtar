@@ -15,9 +15,39 @@ exec fui report run categories --month 2026-03 --payee Trat --json
 stdout 'Dining'
 ! stdout 'Groceries'
 
-# refunds net against the category
+# refunds are not netted: spending counts outflows only (functional spec, report filters)
 exec fui add 45,00 Rimborso -a Chk -c Dining --date 2026-03-10 --kind refund --payee Trat
 exec fui report spending --period 2026-03 --group-by category --json
-stdout '"key":"Dining","id":[0-9]+,"total":{"minor":2300'
-exec fui report run categories --month 2026-03 --json
-stdout '2300'
+stdout '"key":"Dining","id":[0-9]+,"total":{"minor":6800'
+
+# forecast flags the first day below the minimum, per account and for the total
+exec fui module enable recurring
+exec fui forecast --horizon 3d --min-balance 2000
+stdout 'Chk'
+stdout 'Chk below minimum'
+stdout 'total below minimum'
+exec fui forecast --horizon 3d --min-balance 2000 --csv
+stdout 'DATE,Chk,TOTAL,ALERT'
+stdout 'Chk below minimum'
+exec fui forecast --horizon 3d --min-balance 2000 --json
+stdout 'first_below_minimum'
+
+# an exhausted recurrence comes back to life when its end is removed or extended
+exec fui account add Ops --kind checking --currency EUR --opening-balance 500
+exec fui recurring add --account Ops --amount -10,00 --description Gym --every 1 --unit months --start 2025-10-15 --end 2025-12-15
+exec fui recurring run
+exec fui recurring list --json
+! stdout '"next_date":"2026'
+exec fui recurring edit 1 --end ''
+stdout '15/01/2026'
+
+# week_start moves the weekly buckets
+exec fui account add Wk --kind checking --currency EUR
+exec fui add -- 2100,50 Stip --account Wk --date 2026-01-10
+exec fui config set week_start sunday
+exec fui report cash-flow --granularity week --period 2026-01 --json
+stdout '"key":"2026-01-04"'
+! stdout '"key":"2026-01-05"'
+exec fui config set week_start monday
+exec fui report cash-flow --granularity week --period 2026-01 --json
+stdout '"key":"2026-01-05"'

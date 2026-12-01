@@ -96,7 +96,7 @@ func (a *Analytics) newGrouper(ctx context.Context, r app.Repos, by domain.Repor
 	case domain.GroupTag:
 	case domain.GroupWeek, domain.GroupMonth, domain.GroupYear:
 		gran, _ := by.Granularity()
-		ends, err := gran.BucketEnds(p, a.cfg.MonthStartDay)
+		ends, err := gran.BucketEndsWeekStart(p, a.cfg.MonthStartDay, a.weekStart())
 		if err != nil {
 			return nil, err
 		}
@@ -138,21 +138,6 @@ func (g *grouper) add(row reportRow, base domain.Money) error {
 			return err
 		}
 		if e.out, err = e.out.Add(out); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// addRefund nets base (a positive refund amount in the base currency) against the outflow of the
-// groups of row.
-func (g *grouper) addRefund(row reportRow, base domain.Money) error {
-	neg, err := base.Neg()
-	if err != nil {
-		return err
-	}
-	for _, e := range g.targets(row) {
-		if e.out, err = e.out.Add(neg); err != nil {
 			return err
 		}
 	}

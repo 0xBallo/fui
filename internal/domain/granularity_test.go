@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"pgregory.net/rapid"
@@ -53,6 +54,25 @@ func TestBucketEnds(t *testing.T) {
 				t.Fatalf("(-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestBucketEndsWeekStartSunday(t *testing.T) {
+	p, err := NewPeriod(gd(t, "2026-11-01"), gd(t, "2026-11-30"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := GranWeek.BucketEndsWeekStart(p, 1, time.Sunday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gs []string
+	for _, d := range got {
+		gs = append(gs, d.String())
+	}
+	want := []string{"2026-11-07", "2026-11-14", "2026-11-21", "2026-11-28", "2026-11-30"}
+	if diff := cmp.Diff(want, gs); diff != "" {
+		t.Fatalf("(-want +got):\n%s", diff)
 	}
 }
 

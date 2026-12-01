@@ -236,7 +236,7 @@ func tuiConfig(cfg *config.Config, deps *cli.Deps, store *sqlite.Store, clk app.
 	set := modules()
 	analytics := func() *reporting.Analytics {
 		return reporting.NewAnalytics(store, clk, store, reporting.Config{
-			Locale: loc, BaseCurrency: base, MonthStartDay: cfg.MonthStartDay,
+			Locale: loc, BaseCurrency: base, MonthStartDay: cfg.MonthStartDay, WeekStartSunday: cfg.WeekStart == config.WeekStartSunday,
 			Horizon: string(cfg.Forecast.Horizon), MinBalance: cfg.Forecast.MinBalance, Modules: modules(),
 		})
 	}
@@ -329,12 +329,13 @@ func newReporting(
 	}
 	runway = runway.WithModules(modules)
 	analytics := reporting.NewAnalytics(store, clk, source, reporting.Config{
-		Locale:        domain.Locale(cfg.Locale),
-		BaseCurrency:  baseCurrency,
-		MonthStartDay: cfg.MonthStartDay,
-		Horizon:       string(cfg.Forecast.Horizon),
-		MinBalance:    cfg.Forecast.MinBalance,
-		Modules:       modules,
+		Locale:          domain.Locale(cfg.Locale),
+		BaseCurrency:    baseCurrency,
+		MonthStartDay:   cfg.MonthStartDay,
+		WeekStartSunday: cfg.WeekStart == config.WeekStartSunday,
+		Horizon:         string(cfg.Forecast.Horizon),
+		MinBalance:      cfg.Forecast.MinBalance,
+		Modules:         modules,
 	})
 	return cli.Reporting{Spending: spending, CashFlow: cashFlow, Runway: runway, Analytics: analytics}, nil
 }
