@@ -1,0 +1,97 @@
+# Regression tests for reconcile, split and transfer integrity (QA findings F05).
+exec fui init --currency EUR
+exec fui account add Checking --kind checking --currency EUR --opening-balance 1000
+exec fui account add Savings --kind savings --currency EUR --opening-balance 0
+exec fui account add Dollars --kind checking --currency USD
+exec fui add -- -10,00 One -a Checking --date 2026-01-05 -c Groceries
+exec fui add -- -20,00 Two -a Checking --date 2026-01-06
+exec fui add -- -30,00 Late -a Checking --date 2026-02-01
+exec fui add -- -40,00 Pend -a Checking --date 2026-01-07 --status pending
+
+# S10.B2: --yes with a non-zero difference is refused.
+! exec fui reconcile Checking --balance 5,00 --date 2026-01-10 --yes
+stderr 'cannot close reconciliation'
+! exec fui reconcile Checking --balance 5,00 --date 2026-01-10 --yes --json
+stderr 'cannot close reconciliation'
+! stdout .
+
+# S10.B4: ticks outside the statement scope (after the date, pending) are refused.
+! exec fui reconcile Checking --balance 970,00 --date 2026-01-10 --tick 3
+stderr 'out of the statement scope'
+! exec fui reconcile Checking --balance 970,00 --date 2026-01-10 --tick 4
+stderr 'out of the statement scope'
+
+# S10.B3: a tick bringing the difference to zero is saved without --yes.
+exec fui reconcile Checking --balance 970,00 --date 2026-01-10 --tick 1
+exec fui reconcile Checking --balance 970,00 --date 2026-01-10 --tick 2
+stdout 'Ticks saved'
+exec fui reconcile Checking --balance 970,00 --date 2026-01-10
+stdout 'Ticked transactions: 2'
+
+# S10.B5: --json without --yes is a single error document; a repeated close is a no-op.
+exec fui reconcile Checking --balance 970,00 --date 2026-01-10 --yes
+stdout 'Reconciliation closed'
+exec fui reconcile Checking --balance 970,00 --date 2026-01-10 --yes
+stdout 'Nothing to reconcile'
+exec fui reconcile Checking --balance 970,00 --date 2026-01-10 --yes --json
+stdout '"can_close":true'
+! stdout '"error"'
+
+# S10.B6/S19.B7: split and unsplit of a reconciled transaction need confirmation.
+! exec fui tx split 1 --row Groceries=-6,00 --row Shopping=-4,00
+stderr 'reconciled'
+! exec fui tx split 1 --row Groceries=-6,00 --row Shopping=-4,00 --dry-run
+stderr 'reconciled'
+exec fui tx split 1 --row Groceries=-6,00 --row Shopping=-4,00 --confirm-reconciled
+! exec fui tx unsplit 1
+stderr 'reconciled'
+exec fui tx unsplit 1 --confirm-reconciled
+
+# S10.B7: unsplit of a transaction that is not split is an error and records nothing.
+! exec fui tx unsplit 3
+stderr 'not split'
+
+# S10.B8: split rows are found by category filters and shown by tx show.
+exec fui tx split 3 --row Groceries=-20,00 --row Shopping=-10,00:soap
+exec fui tx list --category Shopping
+stdout 'Late'
+exec fui export --category Shopping --format csv
+stdout 'Late'
+exec fui tx show 3
+stdout 'split: Shopping'
+exec fui tx show 3 --json
+stdout '"splits":'
+stdout '"category":"Shopping"'
+
+# S04.B2/B5: a cross-currency transfer needs --dest-amount and accepts a fee.
+exec fui fx set USD 1,0842 --date 2026-01-01
+! exec fui transfer 10 --from Checking --to Dollars
+stderr 'dest-amount'
+exec fui transfer 300 --from Checking --to Dollars --dest-amount 325,26 --fee 2
+exec fui tx list --kind transfer --json
+stdout '"amount":-30200'
+stdout '"amount":32526'
+
+# S04.B3: editing one transfer leg moves both legs and refuses a category.
+exec fui transfer 100 --from Checking --to Savings --date 2026-01-08
+exec fui tx edit 7 --date 2026-01-09 --status pending
+exec fui tx show 8
+stdout '09/01/2026'
+stdout 'pending'
+! exec fui tx edit 7 --category Fees
+stderr 'transfer leg cannot have a category'
+exec fui undo --yes
+exec fui tx show 8
+stdout '08/01/2026'
+
+# S03.B1: a single transaction cannot be a transfer.
+! exec fui add -- -5 x -a Checking --kind transfer
+stderr 'fui transfer'
+! exec fui tx edit 1 --kind transfer --confirm-reconciled
+stderr 'own commands'
+
+# S10.B5: a bulk close without --yes with --json is one error document.
+exec fui account add Spare --kind checking --currency EUR --opening-balance 0
+! exec fui reconcile Spare --balance 0 --date 2026-01-10 --json
+stderr 'requires --yes'
+! stdout .

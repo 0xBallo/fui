@@ -23,8 +23,15 @@ func TestTxTotals(t *testing.T) {
 		_, err = e.svc.ApplyTransfer(ctx, p)
 		wantNoErr(t, err)
 
-		e.tx(t, app.AddTxRequest{Account: "A", Amount: "-500", Date: "2026-11-05", Kind: "investment"})
-		e.tx(t, app.AddTxRequest{Account: "A", Amount: "-40", Date: "2026-11-05", Kind: "exchange"})
+		for _, k := range []struct {
+			amount string
+			kind   domain.TxKind
+		}{{"-500", domain.KindInvestment}, {"-40", domain.KindExchange}} {
+			// AddTx refuses these kinds, which come from their own operations: set them in the store.
+			tx := e.tx(t, app.AddTxRequest{Account: "A", Amount: k.amount, Date: "2026-11-05"})
+			tx.Kind = k.kind
+			wantNoErr(t, e.store.WithTx(ctx, func(r app.Repos) error { return r.Transactions().Update(ctx, tx) }))
+		}
 
 		got, err := e.svc.TxTotals(ctx, app.ListTxRequest{Limit: 1})
 		wantNoErr(t, err)

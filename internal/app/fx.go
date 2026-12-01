@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/big"
 	"slices"
 	"strings"
 
@@ -187,25 +186,6 @@ func missingRates(cs []domain.Currency, date domain.Date) error {
 	return newError(ErrRateMissing, map[string]any{"currencies": codes, "date": date.String()},
 		"no exchange rate on or before %s for %s", date, strings.Join(codes, ", "))
 }
-
-// convertVia converts m into currency to through the base currency, rounding once:
-// to = m × from / toRate, where from and toRate are the base value of one unit of each currency.
-func convertVia(m domain.Money, to domain.Currency, from, toRate domain.Rate) (domain.Money, error) {
-	num := new(big.Int).Mul(big.NewInt(m.Minor()), big.NewInt(from.Scaled()))
-	num.Mul(num, pow10(to.Decimals()))
-	den := new(big.Int).Mul(big.NewInt(toRate.Scaled()), pow10(m.Currency().Decimals()))
-	minor, err := domain.RoundDiv(num, den)
-	if err != nil {
-		return domain.Money{}, fmt.Errorf("convert %s to %s: %w", m.Currency(), to, err)
-	}
-	out, err := domain.NewMoney(minor, to)
-	if err != nil {
-		return domain.Money{}, fmt.Errorf("convert %s to %s: %w", m.Currency(), to, err)
-	}
-	return out, nil
-}
-
-func pow10(n int) *big.Int { return new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(n)), nil) }
 
 // formatRate renders a scaled rate with its significant decimals, e.g. 1084200000 → "1.0842".
 func formatRate(r domain.Rate) string {

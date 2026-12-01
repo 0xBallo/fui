@@ -124,8 +124,8 @@ type TransferGroup struct {
 // NewTransferGroup validates a transfer. The legs must be on different
 // accounts with Out negative and In positive. Between accounts of the same
 // currency the legs must sum to minus the fee; across currencies there is no
-// such check (the exchange rate is implicit in the two amounts) and no fee is
-// allowed on the group.
+// such check (the exchange rate is implicit in the two amounts) but the fee,
+// when present, must be non-negative and in the source currency.
 func NewTransferGroup(g TransferGroup) (TransferGroup, error) {
 	if g.Out.AccountID == 0 || g.In.AccountID == 0 {
 		return TransferGroup{}, missingField("account_id")
@@ -147,8 +147,11 @@ func NewTransferGroup(g TransferGroup) (TransferGroup, error) {
 func (g TransferGroup) checkFee() error {
 	c := g.Out.Amount.Currency()
 	if c != g.In.Amount.Currency() {
-		if !g.Fee.Currency().IsZero() {
-			return newError(ErrInvalidValue, map[string]any{"field": "fee"}, "a cross-currency transfer cannot carry a fee")
+		if g.Fee.Currency().IsZero() {
+			return nil
+		}
+		if g.Fee.Currency() != c || g.Fee.Sign() < 0 {
+			return newError(ErrInvalidValue, map[string]any{"field": "fee"}, "fee must be non-negative and in the source currency %s", c)
 		}
 		return nil
 	}

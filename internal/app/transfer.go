@@ -9,8 +9,8 @@ import (
 
 // TransferRequest moves Amount (typed in the source currency) from one account to another.
 // Fee is charged on the source account on top of Amount. Across currencies the destination
-// amount is DestAmount if given, else Amount converted at the rates of Date (both rates must
-// exist); a cross-currency transfer cannot carry a fee.
+// amount must be given as DestAmount (the user states what actually arrives, no rate is
+// guessed); the optional Fee is charged on the source account in either case.
 type TransferRequest struct {
 	From        string
 	To          string
@@ -54,13 +54,13 @@ func (s *Service) PlanTransfer(ctx context.Context, req TransferRequest) (Transf
 		if err != nil {
 			return err
 		}
-		out, err = s.buildTransfer(ctx, r, req, from, to)
+		out, err = s.buildTransfer(req, from, to)
 		return err
 	})
 	return out, err
 }
 
-func (s *Service) buildTransfer(ctx context.Context, r Repos, req TransferRequest, from, to domain.Account) (TransferPlan, error) {
+func (s *Service) buildTransfer(req TransferRequest, from, to domain.Account) (TransferPlan, error) {
 	date, err := s.date(req.Date)
 	if err != nil {
 		return TransferPlan{}, err
@@ -72,7 +72,7 @@ func (s *Service) buildTransfer(ctx context.Context, r Repos, req TransferReques
 	if amount.Sign() <= 0 {
 		return TransferPlan{}, newError(domain.ErrInvalidValue, map[string]any{"field": "amount"}, "transfer amount must be positive")
 	}
-	in, err := s.destAmount(ctx, r, req, amount, to.Currency, date)
+	in, err := s.destAmount(req, amount, to.Currency)
 	if err != nil {
 		return TransferPlan{}, err
 	}
@@ -139,7 +139,7 @@ func (s *Service) transferPlan(req TransferRequest, g domain.TransferGroup, from
 }
 
 // destAmount is the amount arriving on the destination account.
-func (s *Service) destAmount(ctx context.Context, r Repos, req TransferRequest, amount domain.Money, to domain.Currency, date domain.Date) (domain.Money, error) {
+func (s *Service) destAmount(req TransferRequest, amount domain.Money, to domain.Currency) (domain.Money, error) {
 	if amount.Currency() == to {
 		if req.DestAmount != "" {
 			return domain.Money{}, newError(domain.ErrInvalidValue, map[string]any{"field": "dest_amount"},
@@ -147,18 +147,11 @@ func (s *Service) destAmount(ctx context.Context, r Repos, req TransferRequest, 
 		}
 		return amount, nil
 	}
-	if req.DestAmount != "" {
-		return s.amount(req.DestAmount, to)
+	if req.DestAmount == "" {
+		return domain.Money{}, newError(domain.ErrMissingField, map[string]any{"field": "dest_amount"},
+			"accounts differ in currency (%s to %s): pass --dest-amount with the amount arriving", amount.Currency(), to)
 	}
-	src, err := s.rateOn(ctx, r, amount.Currency(), date)
-	if err != nil {
-		return domain.Money{}, err
-	}
-	dst, err := s.rateOn(ctx, r, to, date)
-	if err != nil {
-		return domain.Money{}, err
-	}
-	return convertVia(amount, to, src, dst)
+	return s.amount(req.DestAmount, to)
 }
 
 func (s *Service) transferFee(in string, c domain.Currency) (domain.Money, error) {
