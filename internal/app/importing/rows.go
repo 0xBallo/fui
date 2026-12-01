@@ -428,13 +428,9 @@ func (b *builder) classify(ctx context.Context, row *Row, info *acctInfo) error 
 }
 
 // classifyInStream applies the dedup rules to the rows of the same stream seen before row: the
-// same fingerprint makes it a duplicate, the same amount within ±2 days a doubtful row.
+// same amount within ±2 days (same fingerprint included) makes it a doubtful row.
 func (b *builder) classifyInStream(row *Row) error {
 	tx := row.Tx
-	fp, err := domain.Fingerprint(tx.AccountID, tx.Date, tx.Amount, tx.Description)
-	if err != nil {
-		return fmt.Errorf("fingerprint line %d: %w", row.Line, err)
-	}
 	near := false
 	key := streamKey{account: tx.AccountID, amount: tx.Amount.Minor()}
 	for off := -2; off <= 2 && !near; off++ {
@@ -444,13 +440,11 @@ func (b *builder) classifyInStream(row *Row) error {
 		}
 		near = b.streamAmounts[key][d]
 	}
-	switch {
-	case b.streamFP[fp]:
-		row.Class = domain.DedupDuplicate
-	case near && row.Class == domain.DedupNew:
+	// Same fingerprint with another (or no) external id is not a duplicate: a statement may list two
+	// identical movements. It falls in the ±2 days window and is flagged doubtful, never dropped.
+	if near && row.Class == domain.DedupNew {
 		row.Class = domain.DedupDoubtful
 	}
-	b.streamFP[fp] = true
 	if b.streamAmounts[key] == nil {
 		b.streamAmounts[key] = map[domain.Date]bool{}
 	}
