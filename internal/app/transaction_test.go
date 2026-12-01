@@ -151,6 +151,12 @@ func TestListTx(t *testing.T) {
 		}
 	}
 
+	// A malformed amount is reported as such even when the accounts mix currencies.
+	_, err := e.svc.ListTx(ctx, app.ListTxRequest{MinAmount: "abc"})
+	wantCode(t, err, domain.ErrInvalidAmount)
+	_, err = e.svc.ListTx(ctx, app.ListTxRequest{MinAmount: "1"})
+	wantCode(t, err, domain.ErrCurrencyMismatch)
+
 	var seen []domain.TransactionID
 	req := app.ListTxRequest{Limit: 3}
 	for pages := 0; ; pages++ {

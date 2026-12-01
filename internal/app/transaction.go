@@ -381,6 +381,15 @@ func (s *Service) amountRange(req ListTxRequest, selected []domain.Account) (lo,
 	}
 	cur, err := commonCurrency(selected)
 	if err != nil {
+		// Validate the typed amounts first, so a typo is not masked by the currency check.
+		for _, in := range []string{req.MinAmount, req.MaxAmount} {
+			if in == "" {
+				continue
+			}
+			if _, perr := s.amount(in, s.cfg.BaseCurrency); perr != nil {
+				return nil, nil, perr
+			}
+		}
 		return nil, nil, err
 	}
 	parse := func(in string) (*int64, error) {
