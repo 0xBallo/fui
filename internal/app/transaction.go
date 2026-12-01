@@ -24,8 +24,17 @@ type TxView struct {
 	Tags []string `json:"tags,omitempty"`
 	// Payee is the payee name; ShowTx fills it.
 	Payee string `json:"payee,omitempty"`
+	// Splits holds the split rows with category names; ShowTx fills it.
+	Splits []SplitView `json:"splits,omitempty"`
 	// Notices is set by the caller of a write to report what it created implicitly.
 	Notices []string `json:"notices,omitempty"`
+}
+
+// SplitView is one split row of a transaction with its category name.
+type SplitView struct {
+	Category string
+	Amount   domain.Money
+	Note     string
 }
 
 // AddTxRequest carries user-typed values. Account and Amount are required; Date defaults to
@@ -96,6 +105,10 @@ func (s *Service) newTx(req AddTxRequest, accts []domain.Account, cats []domain.
 	kind, err := domain.ParseTxKind(orDefault(req.Kind, string(domain.KindPayment)))
 	if err != nil {
 		return domain.Transaction{}, domain.Account{}, "", fmt.Errorf("kind: %w", err)
+	}
+	if isLinkedKind(kind) {
+		return domain.Transaction{}, domain.Account{}, "", newError(domain.ErrInvalidValue, map[string]any{"field": "kind", "kind": string(kind)},
+			"kind %s cannot be set on a single transaction: use fui transfer (or the investment commands)", kind)
 	}
 	tx := domain.Transaction{
 		AccountID: acct.ID, Date: date, Amount: amount, Description: req.Description,
@@ -437,6 +450,9 @@ func (s *Service) ShowTx(ctx context.Context, id domain.TransactionID) (TxView, 
 		if err := fillLinkNames(ctx, r, &out); err != nil {
 			return err
 		}
+		if out.Splits, err = splitViews(ctx, r, t.ID, cats); err != nil {
+			return err
+		}
 		if t.TransferGroupID != 0 {
 			g, err := r.Transfers().Get(ctx, t.TransferGroupID)
 			if err != nil {
@@ -480,6 +496,9 @@ type EditTxPlan struct {
 	Plan
 	Tx    domain.Transaction
 	Links txLinks
+	// Sibling is the other leg of a transfer, updated together with Tx so both legs keep the same
+	// date and status; nil for any other transaction.
+	Sibling *domain.Transaction
 }
 
 // PlanEditTx plans the edit of a transaction.
@@ -498,6 +517,10 @@ func (s *Service) PlanEditTx(ctx context.Context, req EditTxRequest) (EditTxPlan
 			return err
 		}
 		edited, err := s.editedTx(cur, req, cats)
+		if err != nil {
+			return err
+		}
+		sibling, err := editedSibling(ctx, r, cur, edited, req.ConfirmReconciled)
 		if err != nil {
 			return err
 		}
@@ -521,15 +544,66 @@ func (s *Service) PlanEditTx(ctx context.Context, req EditTxRequest) (EditTxPlan
 		v := newViewer(accts, cats).view(edited)
 		ch := txChange(OpUpdate, edited, v.Account, v.Category)
 		l.annotate(&ch, req.Payee)
-		out = EditTxPlan{Plan: l.plan(ch), Tx: edited, Links: l}
+		out = EditTxPlan{Plan: l.plan(ch), Tx: edited, Links: l, Sibling: sibling}
 		return nil
 	})
 	return out, err
 }
 
+// editedSibling returns the other leg of the transfer cur belongs to with the date and status of
+// edited, or nil when cur is not a transfer leg or neither field changed.
+func editedSibling(ctx context.Context, r Repos, cur, edited domain.Transaction, confirmed bool) (*domain.Transaction, error) {
+	if cur.TransferGroupID == 0 || (edited.Date == cur.Date && edited.Status == cur.Status) {
+		return nil, nil
+	}
+	g, err := r.Transfers().Get(ctx, cur.TransferGroupID)
+	if err != nil {
+		return nil, fmt.Errorf("get transfer %d: %w", cur.TransferGroupID, err)
+	}
+	id := g.Out.TransactionID
+	if id == cur.ID {
+		id = g.In.TransactionID
+	}
+	sib, err := r.Transactions().Get(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("get transfer leg %d: %w", id, err)
+	}
+	if err := checkReconciled(sib, confirmed); err != nil {
+		return nil, err
+	}
+	sib.Date, sib.Status = edited.Date, edited.Status
+	sib, err = domain.NewTransaction(sib)
+	if err != nil {
+		return nil, fmt.Errorf("transfer leg %d: %w", id, err)
+	}
+	return &sib, nil
+}
+
+// checkKindEdit refuses kinds that need their own command: a transfer has two legs created by
+// fui transfer, and exchanges and investments come from their own operations.
+func checkKindEdit(cur domain.Transaction, kind domain.TxKind) error {
+	if kind == cur.Kind {
+		return nil
+	}
+	if cur.TransferGroupID != 0 || isLinkedKind(kind) {
+		return newError(domain.ErrInvalidValue, map[string]any{"field": "kind", "kind": string(kind)},
+			"the kind of transaction %d cannot be changed to %s: transfers, exchanges and investments have their own commands", cur.ID, kind)
+	}
+	return nil
+}
+
+// isLinkedKind reports whether a transaction of kind k only exists together with other rows.
+func isLinkedKind(k domain.TxKind) bool {
+	return k == domain.KindTransfer || k == domain.KindExchange || k == domain.KindInvestment
+}
+
 func (s *Service) editedTx(t domain.Transaction, req EditTxRequest, cats []domain.Category) (domain.Transaction, error) {
 	if req.empty() {
 		return domain.Transaction{}, newError(domain.ErrMissingField, map[string]any{"field": "changes"}, "nothing to change")
+	}
+	if req.Category != nil && t.TransferGroupID != 0 {
+		return domain.Transaction{}, newError(domain.ErrInvalidValue, map[string]any{"field": "category"},
+			"a transfer leg cannot have a category")
 	}
 	if req.Amount != nil {
 		if t.TransferGroupID != 0 {
@@ -581,9 +655,14 @@ func (s *Service) setTxFields(t *domain.Transaction, req EditTxRequest, cats []d
 		}
 	}
 	if req.Kind != nil {
-		if t.Kind, err = domain.ParseTxKind(*req.Kind); err != nil {
+		kind, err := domain.ParseTxKind(*req.Kind)
+		if err != nil {
 			return fmt.Errorf("kind: %w", err)
 		}
+		if err := checkKindEdit(*t, kind); err != nil {
+			return err
+		}
+		t.Kind = kind
 	}
 	return nil
 }
@@ -591,7 +670,11 @@ func (s *Service) setTxFields(t *domain.Transaction, req EditTxRequest, cats []d
 // ApplyEditTx stores the edited transaction.
 func (s *Service) ApplyEditTx(ctx context.Context, p EditTxPlan) (domain.Transaction, error) {
 	err := s.apply(ctx, p.Bulk, func(r Repos) error {
-		before, err := snapshot(ctx, r, p.Tx.ID)
+		ids := []domain.TransactionID{p.Tx.ID}
+		if p.Sibling != nil {
+			ids = append(ids, p.Sibling.ID)
+		}
+		before, err := snapshot(ctx, r, ids...)
 		if err != nil {
 			return err
 		}
@@ -602,10 +685,15 @@ func (s *Service) ApplyEditTx(ctx context.Context, p EditTxPlan) (domain.Transac
 		if err := r.Transactions().Update(ctx, tx); err != nil {
 			return fmt.Errorf("update transaction %d: %w", p.Tx.ID, err)
 		}
+		if p.Sibling != nil {
+			if err := r.Transactions().Update(ctx, *p.Sibling); err != nil {
+				return fmt.Errorf("update transaction %d: %w", p.Sibling.ID, err)
+			}
+		}
 		if err := p.Links.storeTags(ctx, r, p.Tx.ID); err != nil {
 			return err
 		}
-		after, err := snapshot(ctx, r, p.Tx.ID)
+		after, err := snapshot(ctx, r, ids...)
 		if err != nil {
 			return err
 		}
@@ -983,6 +1071,23 @@ func (l txLinks) storeTags(ctx context.Context, r Repos, id domain.TransactionID
 		return fmt.Errorf("set tags of transaction %d: %w", id, err)
 	}
 	return nil
+}
+
+// splitViews returns the split rows of id with category names.
+func splitViews(ctx context.Context, r Repos, id domain.TransactionID, cats []domain.Category) ([]SplitView, error) {
+	rows, err := r.Splits().SplitsOf(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("splits of transaction %d: %w", id, err)
+	}
+	names := make(map[domain.CategoryID]string, len(cats))
+	for _, c := range cats {
+		names[c.ID] = c.Name
+	}
+	out := make([]SplitView, len(rows))
+	for i, sp := range rows {
+		out[i] = SplitView{Category: names[sp.Category], Amount: sp.Amount, Note: sp.Note}
+	}
+	return out, nil
 }
 
 // fillLinkNames sets the payee name and the tag names of v.
