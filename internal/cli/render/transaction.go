@@ -30,6 +30,8 @@ type TransactionDTO struct {
 	Payee   string   `json:"payee,omitempty"`
 	Tags    []string `json:"tags,omitempty"`
 	Notices []string `json:"notices,omitempty"`
+	// Splits are the category rows of a split transaction.
+	Splits []SplitRowDTO `json:"splits,omitempty"`
 }
 
 // OriginalDTO is the --json shape of a transaction's original amount and currency.
@@ -49,6 +51,9 @@ func transactionDTO(v app.TxView) TransactionDTO {
 	}
 	if o := v.Transaction.Original; o != nil {
 		dto.Original = &OriginalDTO{Amount: o.Minor(), Currency: o.Currency().Code()}
+	}
+	for _, sp := range v.Splits {
+		dto.Splits = append(dto.Splits, splitRowDTO(SplitRowView{Category: sp.Category, Amount: sp.Amount, Note: sp.Note}))
 	}
 	return dto
 }
@@ -108,6 +113,15 @@ func WriteTx(w io.Writer, f Format, loc domain.Locale, color bool, v app.TxView)
 	if len(v.Tags) > 0 {
 		if _, err := fmt.Fprintf(w, "tags: %s\n", strings.Join(v.Tags, ", ")); err != nil {
 			return fmt.Errorf("write tags: %w", err)
+		}
+	}
+	for _, sp := range v.Splits {
+		line := fmt.Sprintf("split: %s %s", sp.Category, FormatMoney(sp.Amount, loc))
+		if sp.Note != "" {
+			line += " (" + sp.Note + ")"
+		}
+		if _, err := fmt.Fprintln(w, line); err != nil {
+			return fmt.Errorf("write split: %w", err)
 		}
 	}
 	if o := v.Transaction.Original; o != nil {

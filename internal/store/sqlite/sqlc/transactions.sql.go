@@ -208,23 +208,27 @@ WHERE (?1 = '' OR date >= ?1)
         (json_array_length(?4) = 0 AND ?5 = 0)
         OR (category_id IS NULL AND ?5 = 1)
         OR category_id IN (SELECT value FROM json_each(?4))
+        OR transactions.id IN (
+            SELECT transaction_id FROM transaction_splits
+            WHERE category_id IN (SELECT value FROM json_each(?4))
+        )
     )
     AND (json_array_length(?6) = 0 OR payee_id IN (SELECT value FROM json_each(?6)))
     AND (json_array_length(?7) = 0 OR status IN (SELECT value FROM json_each(?7)))
     AND (json_array_length(?8) = 0 OR kind IN (SELECT value FROM json_each(?8)))
     AND (?9 = 0 OR import_batch_id = ?9)
-    AND (?10 = 'any' OR (?10 = 'income' AND amount_minor > 0) OR (?10 = 'expense' AND amount_minor < 0))
-    AND (?11 = 0 OR amount_minor >= ?12 OR amount_minor <= (0 - ?12))
-    AND (?13 = 0 OR (amount_minor >= (0 - ?14) AND amount_minor <= ?14))
+    AND (?10 = 'any' OR (?10 = 'income' AND transactions.amount_minor > 0) OR (?10 = 'expense' AND transactions.amount_minor < 0))
+    AND (?11 = 0 OR transactions.amount_minor >= ?12 OR transactions.amount_minor <= (0 - ?12))
+    AND (?13 = 0 OR (transactions.amount_minor >= (0 - ?14) AND transactions.amount_minor <= ?14))
     AND (
         ?15 = 0
         OR (?15 = 1 AND instr(search_text, ?16) > 0)
-        OR (?15 = 2 AND id IN (SELECT fts.rowid FROM transactions_fts AS fts WHERE fts.search_text MATCH ?17))
+        OR (?15 = 2 AND transactions.id IN (SELECT fts.rowid FROM transactions_fts AS fts WHERE fts.search_text MATCH ?17))
     )
     AND (
         ?18 = 0
-        OR (?19 = 0 AND (date > ?20 OR (date = ?20 AND id > ?21)))
-        OR (?19 = 1 AND (date < ?20 OR (date = ?20 AND id > ?21)))
+        OR (?19 = 0 AND (date > ?20 OR (date = ?20 AND transactions.id > ?21)))
+        OR (?19 = 1 AND (date < ?20 OR (date = ?20 AND transactions.id > ?21)))
     )
     AND (?22 = 'date' OR ?22 = 'amount' OR ?22 = 'payee')
     AND (
@@ -238,8 +242,8 @@ WHERE (?1 = '' OR date >= ?1)
 ORDER BY
     CASE WHEN ?22 = 'date' AND ?19 = 0 THEN date END ASC,
     CASE WHEN ?22 = 'date' AND ?19 = 1 THEN date END DESC,
-    CASE WHEN ?22 = 'amount' AND ?19 = 0 THEN amount_minor END ASC,
-    CASE WHEN ?22 = 'amount' AND ?19 = 1 THEN amount_minor END DESC,
+    CASE WHEN ?22 = 'amount' AND ?19 = 0 THEN transactions.amount_minor END ASC,
+    CASE WHEN ?22 = 'amount' AND ?19 = 1 THEN transactions.amount_minor END DESC,
     id ASC
 LIMIT CASE
     WHEN ?24 <= 0 THEN -1

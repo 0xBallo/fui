@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -39,6 +40,9 @@ type ReconcilePlan struct {
 	Untick  []domain.TransactionID
 	// Closing is true when the difference is zero and applying the plan closes the reconciliation.
 	Closing bool
+	// AlreadyClosed is true when a reconciliation of the account at Date is already closed and
+	// the difference is zero: there is nothing left to close.
+	AlreadyClosed bool
 }
 
 // PlanReconcile computes the statement difference and the booked transactions up to Date that are
@@ -59,16 +63,40 @@ func (s *Service) PlanReconcile(ctx context.Context, enabled module.Set, req Rec
 		}
 		if len(persisted) == 0 && len(req.Tick) == 0 && len(req.Untick) == 0 {
 			out, err = planBulkReconcile(acct, asOf, statementBalance, txs)
+		} else {
+			if err := checkTicksBelong(ctx, r, acct, asOf, req.Tick, req.Untick); err != nil {
+				return err
+			}
+			out, err = planTickedReconcile(acct, asOf, statementBalance, txs, mergeTicks(persisted, req))
+			out.Untick = slices.Clone(req.Untick)
+		}
+		if err != nil {
 			return err
 		}
-		if err := checkTicksBelong(ctx, r, acct, req.Tick, req.Untick); err != nil {
-			return err
-		}
-		out, err = planTickedReconcile(acct, asOf, statementBalance, txs, mergeTicks(persisted, req))
-		out.Untick = slices.Clone(req.Untick)
-		return err
+		return markAlreadyClosed(ctx, r, &out)
 	})
 	return out, err
+}
+
+// markAlreadyClosed turns a zero-difference plan into a no-op when the reconciliation of the
+// account at the same date is already closed (opening it again would fail).
+func markAlreadyClosed(ctx context.Context, r Repos, p *ReconcilePlan) error {
+	if !p.Closing {
+		return nil
+	}
+	rec, err := r.Reconciliations().Get(ctx, p.Account.ID, p.Date)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get reconciliation: %w", err)
+	}
+	if rec.ClosedAt.IsZero() {
+		return nil
+	}
+	p.AlreadyClosed, p.Closing, p.Bulk = true, false, false
+	p.ReconciledIDs, p.Changes = nil, nil
+	return nil
 }
 
 func planBulkReconcile(
@@ -158,8 +186,10 @@ func mergeTicks(persisted []domain.TransactionID, req ReconcileRequest) []domain
 	return out
 }
 
-func checkTicksBelong(ctx context.Context, r Repos, acct domain.Account, groups ...[]domain.TransactionID) error {
-	for _, ids := range groups {
+// checkTicksBelong refuses ticks and unticks of transactions of another account, and ticks of
+// transactions outside the statement scope (booked, dated up to asOf).
+func checkTicksBelong(ctx context.Context, r Repos, acct domain.Account, asOf domain.Date, tick, untick []domain.TransactionID) error {
+	for i, ids := range [][]domain.TransactionID{tick, untick} {
 		for _, id := range ids {
 			tx, err := r.Transactions().Get(ctx, id)
 			if err != nil {
@@ -170,6 +200,12 @@ func checkTicksBelong(ctx context.Context, r Repos, acct domain.Account, groups 
 					"field": "transaction",
 					"id":    int64(id),
 				}, "transaction %d does not belong to account %q", id, acct.Name)
+			}
+			if i == 0 && (tx.Status != domain.StatusBooked || tx.Date.After(asOf)) {
+				return newError(domain.ErrInvalidValue, map[string]any{
+					"field": "transaction",
+					"id":    int64(id),
+				}, "transaction %d is out of the statement scope (must be booked and dated up to %s)", id, asOf)
 			}
 		}
 	}

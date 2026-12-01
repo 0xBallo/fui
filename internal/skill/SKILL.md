@@ -37,7 +37,7 @@ modules.
 | `fui add AMOUNT DESC... -c CATEGORY -a ACCOUNT [--payee P] [--tag T]` | Add one transaction, default date today |
 | `fui tx list / show / edit / rm` | List and change transactions; `tx edit` also takes `--payee`, `--tag`, `--untag` |
 | `fui tx search TEXT` | Search transactions by case/accent-insensitive partial text |
-| `fui transfer AMOUNT --from A --to B` | Move money between two accounts |
+| `fui transfer AMOUNT --from A --to B` | Move money between two accounts (`--dest-amount` is required across currencies, `--fee` is always allowed) |
 | `fui account add / list / show / edit / archive` | Manage accounts and see balances; kinds include `wallet` (needs the `crypto` module) |
 | `fui category add / list / rename / merge / rm` | Manage categories |
 | `fui fx set / list` | Store or list manual exchange rates used to convert balances |
@@ -50,7 +50,7 @@ modules.
 | `fui kpi runway [--at DATE]` | Months of liquidity left at current spending |
 | `fui tag add / list / rename / merge / rm`, `fui tx tag / untag ID TAG...` | Manage tags and tag transactions |
 | `fui payee add / list / rename / alias / merge` | Manage payees and their aliases |
-| `fui tx split ID --row "cat=amount[:note]"...` / `fui tx unsplit ID` | Split a transaction across categories |
+| `fui tx split ID --row "cat=amount[:note]"...` / `fui tx unsplit ID` | Split a transaction across categories (`--confirm-reconciled` for reconciled ones) |
 | `fui rule add / list / test / apply / edit / rm` | Categorization rules (`apply --dry-run` first) |
 | `fui reconcile ACCOUNT --balance AMOUNT --date DATE` | Compare with a statement balance; closes only at zero difference |
 | `fui reconcile ACCOUNT --tick ID...` / `--untick ID...` | Tick or untick transactions against the statement while reconciling |

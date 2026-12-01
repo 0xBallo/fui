@@ -67,6 +67,10 @@ func runReconcile(cmd *cobra.Command, deps *Deps, account string) error {
 	if err != nil {
 		return err
 	}
+	// Refuse before printing anything, so --json emits one document (the error) and not two.
+	if gate := reconcileGate(rt, plan); gate != nil && (rt.format == render.JSON || !plan.Difference.IsZero()) {
+		return gate
+	}
 	views, err := reconcileViews(ctx, deps, plan)
 	if err != nil {
 		return err
@@ -93,10 +97,32 @@ func reconcileRequest(cmd *cobra.Command, account, balance string) (app.Reconcil
 	return app.ReconcileRequest{Account: account, StatementBalance: balance, Date: date, Tick: tick, Untick: untick}, nil
 }
 
+// reconcileGate reports why a plan cannot be applied as asked: --yes with a non-zero difference,
+// or a bulk close without --yes. Ticks are not a close, so a tick plan never needs --yes.
+func reconcileGate(rt runtimeFlags, plan app.ReconcilePlan) error {
+	if rt.dryRun || plan.AlreadyClosed {
+		return nil
+	}
+	if rt.yes && !plan.Difference.IsZero() {
+		return &domain.Error{
+			Code:    domain.ErrInvalidValue.Code,
+			Message: fmt.Sprintf("difference is %s, not zero: cannot close reconciliation", plan.Difference),
+		}
+	}
+	if plan.Closing && !plan.Ticking && !rt.yes {
+		return confirmationRequired("reconcile close requires --yes")
+	}
+	return nil
+}
+
 // applyReconcile stores ticks without confirmation (not a close) and closes only on a zero
 // difference with --yes.
 func applyReconcile(ctx context.Context, deps *Deps, rt runtimeFlags, enabled module.Set, plan app.ReconcilePlan) error {
-	if plan.Ticking && !plan.Closing {
+	if plan.AlreadyClosed {
+		return writeReconcileNote(deps, rt, "Nothing to reconcile: already closed.")
+	}
+	if plan.Ticking && (!plan.Closing || !rt.yes) {
+		plan.Closing, plan.Bulk = false, false
 		if err := deps.Service.ApplyReconcile(ctx, enabled, plan); err != nil {
 			return err
 		}

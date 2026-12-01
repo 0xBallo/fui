@@ -24,12 +24,13 @@ func newTxSplitCmd(deps *Deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringArray("row", nil, `split row as "category=amount[:note]" (repeatable, at least 2 required)`)
+	cmd.Flags().Bool("confirm-reconciled", false, "allow splitting a reconciled transaction")
 	return cmd
 }
 
 // newTxUnsplitCmd removes the split rows of a transaction, leaving it with a single category.
 func newTxUnsplitCmd(deps *Deps) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:     "unsplit ID",
 		Short:   "Remove the split rows of a transaction",
 		Args:    exactArgs(1),
@@ -38,6 +39,8 @@ func newTxUnsplitCmd(deps *Deps) *cobra.Command {
 			return runTxUnsplit(cmd, deps, args[0])
 		},
 	}
+	cmd.Flags().Bool("confirm-reconciled", false, "allow unsplitting a reconciled transaction")
+	return cmd
 }
 
 func runTxSplit(cmd *cobra.Command, deps *Deps, idArg string) error {
@@ -59,7 +62,8 @@ func runTxSplit(cmd *cobra.Command, deps *Deps, idArg string) error {
 		rows[i] = row
 	}
 	ctx := cmd.Context()
-	plan, err := deps.Service.PlanSplitTx(ctx, app.SplitTxRequest{ID: id, Rows: rows})
+	confirm, _ := cmd.Flags().GetBool("confirm-reconciled")
+	plan, err := deps.Service.PlanSplitTx(ctx, app.SplitTxRequest{ID: id, Rows: rows, ConfirmReconciled: confirm})
 	if err != nil {
 		return err
 	}
@@ -81,7 +85,8 @@ func runTxUnsplit(cmd *cobra.Command, deps *Deps, idArg string) error {
 		return err
 	}
 	ctx := cmd.Context()
-	plan, err := deps.Service.PlanUnsplitTx(ctx, app.UnsplitTxRequest{ID: id})
+	confirm, _ := cmd.Flags().GetBool("confirm-reconciled")
+	plan, err := deps.Service.PlanUnsplitTx(ctx, app.UnsplitTxRequest{ID: id, ConfirmReconciled: confirm})
 	if err != nil {
 		return err
 	}
