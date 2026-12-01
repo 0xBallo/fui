@@ -87,7 +87,13 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		catchUp(ctx, logger, cfg, appClock, deps, args)
 	}
 
-	logger.Debug("executing command", "args", args)
+	// Arguments carry amounts, descriptions and payees: only the verb is logged unless the user
+	// opted in with FUI_LOG_SENSITIVE.
+	if cfg.LogSensitive {
+		logger.Debug("executing command", "args", args)
+	} else {
+		logger.Debug("executing command", "verb", firstVerb(args), "argc", len(args))
+	}
 	return cli.Execute(ctx, deps, args)
 }
 
@@ -189,6 +195,7 @@ func wireStore(ctx context.Context, cfg *config.Config, appClock app.Clock, deps
 	}
 	deps.Service = app.New(store, appClock, store, app.Config{
 		Locale: domain.Locale(cfg.Locale), BaseCurrency: baseCurrency, Modules: modules,
+		MonthStartDay: cfg.MonthStartDay,
 	})
 	rep, err := newReporting(store, store, appClock, cfg, baseCurrency)
 	if err != nil {
