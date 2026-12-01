@@ -292,6 +292,7 @@ func convert(rec *fuiproto.TransactionRecord, info *acctInfo) (domain.Transactio
 		}
 		t.Original = &om
 	}
+	t.CategoryHint = strings.TrimSpace(rec.CategoryHint)
 	if t.Raw, err = compactRaw(rec.Raw); err != nil {
 		return domain.Transaction{}, err
 	}

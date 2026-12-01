@@ -340,6 +340,7 @@ type Transaction struct {
 	OriginalAmountMinor sql.NullInt64
 	OriginalCurrency    sql.NullString
 	Raw                 sql.NullString
+	CategoryHint        sql.NullString
 }
 
 type TransactionSplit struct {

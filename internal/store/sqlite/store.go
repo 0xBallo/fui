@@ -22,7 +22,7 @@ const (
 	sqliteDriverName           = "sqlite"
 	defaultReadPoolSize        = 4
 	defaultBusyTimeoutMS       = 5000
-	currentSchemaVersion int64 = 20
+	currentSchemaVersion int64 = 21
 )
 
 // Options configures opening a SQLite store.

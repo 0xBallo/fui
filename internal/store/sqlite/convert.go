@@ -117,6 +117,7 @@ func toTransaction(row gen.Transaction) (domain.Transaction, error) {
 		TransferGroupID: domain.TransferGroupID(nullInt64OrZero(row.TransferGroupID)),
 		RecurrenceID:    domain.RecurrenceID(nullInt64OrZero(row.RecurrenceID)),
 		Raw:             nullStringOrEmpty(row.Raw),
+		CategoryHint:    nullStringOrEmpty(row.CategoryHint),
 	}
 
 	for _, f := range []struct {

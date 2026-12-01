@@ -1,0 +1,18 @@
+# F07: import pipeline fixes.
+
+# S09.B3: the source category hint is stored, so rules with hint conditions work after the import.
+exec fui init --currency EUR --preset expense --yes
+exec fui import hint.fui.jsonl --create-accounts --yes
+exec fui rule add fuel --hint-contains Carburant --category Transport
+exec fui rule test --tx 1
+stdout 'fuel'
+exec fui rule apply --uncategorized --yes
+stdout 'Applied to 1 transaction'
+exec fui tx show 1 --json
+stdout '"category"'
+
+-- hint.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"hint.fui.jsonl"}}
+{"type":"account","ref":"a","name":"Main","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"a","id":"h1","date":"2026-10-03","amount":-1200,"currency":"EUR","description":"Pump","status":"booked","category_hint":"Carburanti"}
+{"type":"end","transactions":1,"errors":0}

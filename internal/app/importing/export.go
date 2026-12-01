@@ -404,6 +404,7 @@ func (d exportData) fuiTx(t domain.Transaction) *fuiproto.TransactionRecord {
 		rec.Original = &fuiproto.OriginalAmount{Amount: t.Original.Minor(), Currency: t.Original.Currency().Code()}
 	}
 	rec.Raw = parseRaw(t.Raw)
+	rec.CategoryHint = t.CategoryHint
 	if rec.ID == "" {
 		rec.ID = "fui-" + strconv.FormatInt(int64(t.ID), 10)
 	}

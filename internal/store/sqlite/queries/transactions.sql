@@ -21,7 +21,8 @@ INSERT INTO transactions (
     due_date,
     original_amount_minor,
     original_currency,
-    raw
+    raw,
+    category_hint
 )
 VALUES (
     @account_id,
@@ -45,7 +46,8 @@ VALUES (
     @due_date,
     @original_amount_minor,
     @original_currency,
-    @raw
+    @raw,
+    @category_hint
 )
 RETURNING
     *;
@@ -75,6 +77,7 @@ SET
     original_amount_minor = @original_amount_minor,
     original_currency = @original_currency,
     raw = @raw,
+    category_hint = @category_hint,
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 WHERE id = @id;
 
