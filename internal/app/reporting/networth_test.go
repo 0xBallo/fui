@@ -119,8 +119,9 @@ func TestNetWorthReportTotalsAndGates(t *testing.T) {
 		t.Fatal(err)
 	}
 	off := reporting.NewAnalytics(f.store, clock.NewFixed(date("2026-03-15").In(time.UTC)), memSource{f.store}, reporting.Config{BaseCurrency: eur(), Location: time.UTC})
-	if _, err := off.NetWorthReport(ctx, reporting.ReportRequest{}); err == nil {
-		t.Fatal("analytics off: want module error")
+	// Net worth is core: it runs with analytics off.
+	if _, err := off.NetWorthReport(ctx, reporting.ReportRequest{}); err != nil {
+		t.Fatalf("analytics off: %v", err)
 	}
 }
 
