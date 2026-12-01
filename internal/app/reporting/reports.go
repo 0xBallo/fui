@@ -101,7 +101,7 @@ func (a *Analytics) series(p domain.Period, gran domain.Granularity, at func(dom
 	if gran == "" {
 		gran = domain.GranMonth
 	}
-	ends, err := gran.BucketEnds(p, a.cfg.MonthStartDay)
+	ends, err := gran.BucketEndsWeekStart(p, a.cfg.MonthStartDay, a.weekStart())
 	if err != nil {
 		return SeriesResult{}, err
 	}

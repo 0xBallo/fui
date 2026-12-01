@@ -85,7 +85,7 @@ func TestCSVIsLocaleIndependent(t *testing.T) {
 		seedSpendingHistory(h)
 
 		csv, _ := h.mustRun("forecast", "--horizon", "3", "--csv")
-		if !strings.Contains(csv, "DATE,TOTAL") {
+		if !strings.Contains(csv, "DATE,Checking,TOTAL,ALERT") {
 			t.Errorf("forecast --csv under it-IT = %q, want csv header", csv)
 		}
 		if strings.Contains(csv, "1.000,00") || strings.Contains(csv, "950,00") {

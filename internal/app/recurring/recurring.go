@@ -254,6 +254,14 @@ func (s *Service) editFields(ctx context.Context, r app.Repos, cur *app.Recurren
 		if err != nil {
 			return "", err
 		}
+		if cur.NextDate.IsZero() {
+			// An exhausted rule comes back to life when its end is moved or removed.
+			revived, err := domain.Revive(toDomain(withEnd(*cur, end)), cur.End)
+			if err != nil {
+				return "", fmt.Errorf("recurrence: %w", err)
+			}
+			cur.NextDate = revived.NextDate
+		}
 		cur.End = end
 	}
 	return catName, nil
@@ -400,6 +408,12 @@ func activeAccounts(all []domain.Account) []domain.Account {
 		}
 	}
 	return out
+}
+
+// withEnd returns r with its end replaced.
+func withEnd(r app.Recurrence, end domain.Date) app.Recurrence {
+	r.End = end
+	return r
 }
 
 // toDomain converts an app.Recurrence to the domain type the recurrence rules operate on.

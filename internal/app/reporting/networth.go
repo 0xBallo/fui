@@ -57,7 +57,7 @@ func (a *Analytics) bucketEnds(p domain.Period, g domain.Granularity) ([]domain.
 	if g == "" || g == domain.GranMonth {
 		return a.monthEnds(p)
 	}
-	ends, err := g.BucketEnds(p, a.cfg.MonthStartDay)
+	ends, err := g.BucketEndsWeekStart(p, a.cfg.MonthStartDay, a.weekStart())
 	if err != nil {
 		return nil, fmt.Errorf("bucket ends: %w", err)
 	}

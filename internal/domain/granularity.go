@@ -29,10 +29,16 @@ func ParseGranularity(s string) (Granularity, error) {
 // BucketEnds returns the last day of every bucket touching p, the last one clipped to p.To.
 // Weeks are ISO weeks ending on Sunday; months are accounting months starting on monthStartDay.
 func (g Granularity) BucketEnds(p Period, monthStartDay int) ([]Date, error) {
+	return g.BucketEndsWeekStart(p, monthStartDay, time.Monday)
+}
+
+// BucketEndsWeekStart is BucketEnds with weeks that begin on weekStart (time.Monday or
+// time.Sunday, the week_start setting).
+func (g Granularity) BucketEndsWeekStart(p Period, monthStartDay int, weekStart time.Weekday) ([]Date, error) {
 	var out []Date
 	cur := p.From()
 	for {
-		end, err := g.bucketEnd(cur, monthStartDay)
+		end, err := g.bucketEnd(cur, monthStartDay, weekStart)
 		if err != nil {
 			return nil, err
 		}
@@ -47,14 +53,15 @@ func (g Granularity) BucketEnds(p Period, monthStartDay int) ([]Date, error) {
 }
 
 // bucketEnd returns the last day of the bucket containing d.
-func (g Granularity) bucketEnd(d Date, monthStartDay int) (Date, error) {
+func (g Granularity) bucketEnd(d Date, monthStartDay int, weekStart time.Weekday) (Date, error) {
 	switch g {
 	case GranDay:
 		return d, nil
 	case GranWeek:
-		// Weekday: Sunday=0, so days to Sunday is (7-wd)%7.
+		// The week ends the day before the next weekStart.
 		wd := int(d.In(time.UTC).Weekday())
-		return d.AddDays((7 - wd) % 7)
+		last := (int(weekStart) + 6) % 7
+		return d.AddDays((last - wd + 7) % 7)
 	case GranMonth:
 		mp, err := MonthPeriod(d, monthStartDay)
 		if err != nil {
