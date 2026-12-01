@@ -89,10 +89,19 @@ func runInvestOp(cmd *cobra.Command, deps *Deps, svc *investing.Service, kind do
 		return err
 	}
 	account, _ := cmd.Flags().GetString("account")
+	if account, err = promptString(deps, rt, "account", "Account", account); err != nil {
+		return err
+	}
 	cashAccount, _ := cmd.Flags().GetString("cash-account")
 	date, _ := cmd.Flags().GetString("date")
 	quantity, _ := cmd.Flags().GetString("quantity")
+	if quantity, err = promptString(deps, rt, "quantity", "Quantity", quantity); err != nil {
+		return err
+	}
 	price, _ := cmd.Flags().GetString("price")
+	if price, err = promptString(deps, rt, "price", "Unit price", price); err != nil {
+		return err
+	}
 	fees, _ := cmd.Flags().GetString("fees")
 	req := investing.OpRequest{
 		Kind: kind, Account: account, CashAccount: cashAccount, Security: security,

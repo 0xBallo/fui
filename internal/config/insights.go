@@ -1,7 +1,6 @@
 package config
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -89,10 +88,10 @@ func (c *Config) setInsight(key, value string) (bool, error) {
 	}
 	v, err := strconv.ParseInt(value, 10, 64)
 	if err != nil {
-		return true, fmt.Errorf("invalid value for key %q: %q (expected integer)", key, value)
+		return true, inputErrorf("invalid value for key %q: %q (expected integer)", key, value)
 	}
 	if v < minimum {
-		return true, fmt.Errorf("invalid value for key %q: %d (must be at least %d)", key, v, minimum)
+		return true, inputErrorf("invalid value for key %q: %d (must be at least %d)", key, v, minimum)
 	}
 	switch key {
 	case "insights.anomaly_factor_permille":
@@ -130,7 +129,7 @@ func validateInsights(c *Config) error {
 	for _, key := range insightKeys {
 		p, minimum, _ := c.insightField(key)
 		if *p < minimum {
-			return fmt.Errorf("invalid value for key %q: %d (must be at least %d)", key, *p, minimum)
+			return inputErrorf("invalid value for key %q: %d (must be at least %d)", key, *p, minimum)
 		}
 	}
 	return nil

@@ -57,6 +57,9 @@ func readFilterFlags(cmd *cobra.Command) (app.ListTxRequest, error) {
 	req.Sort = domain.TxSort(sort)
 	req.Desc, _ = cmd.Flags().GetBool("desc")
 	req.Limit, _ = cmd.Flags().GetInt("limit")
+	if f := cmd.Flags().Lookup("limit"); f != nil && f.Changed && req.Limit < 1 {
+		return app.ListTxRequest{}, invalidFilterError("--limit must be at least 1 (got %d)", req.Limit)
+	}
 
 	income, _ := cmd.Flags().GetBool("income")
 	expense, _ := cmd.Flags().GetBool("expense")

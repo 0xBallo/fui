@@ -5,6 +5,7 @@ import (
 
 	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/app/importing"
+	"github.com/0xballo/fui/internal/config"
 	"github.com/0xballo/fui/internal/domain"
 )
 
@@ -82,6 +83,10 @@ func ExitCode(err error) int {
 	}
 	var uerr *usageError
 	if errors.As(err, &uerr) {
+		return ExitUserError
+	}
+	var cerr *config.InputError
+	if errors.As(err, &cerr) {
 		return ExitUserError
 	}
 	return ExitDataError

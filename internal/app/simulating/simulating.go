@@ -175,8 +175,23 @@ type CompareResult struct {
 	Items []RerunResult `json:"items"`
 }
 
-// Run validates and runs one simulation kind without saving it.
+// Run validates and runs one simulation kind without saving it. A parameter rejected by the
+// simulation engine is an invalid_value error (user input), not an internal failure.
 func (s *Service) Run(ctx context.Context, enabled module.Set, req RunRequest) (RunResult, error) {
+	res, err := s.run(ctx, enabled, req)
+	if err != nil && errors.Is(err, simulate.ErrInvalidParams) {
+		var derr *domain.Error
+		if !errors.As(err, &derr) {
+			return RunResult{}, &domain.Error{
+				Code:    domain.CodeInvalidValue,
+				Message: strings.TrimPrefix(err.Error(), simulate.ErrInvalidParams.Error()+": "),
+			}
+		}
+	}
+	return res, err
+}
+
+func (s *Service) run(ctx context.Context, enabled module.Set, req RunRequest) (RunResult, error) {
 	if err := require(enabled); err != nil {
 		return RunResult{}, err
 	}
