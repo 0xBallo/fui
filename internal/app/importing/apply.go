@@ -81,7 +81,7 @@ func (s *Service) ApplyImportWith(ctx context.Context, p ImportPlan, opts ApplyO
 		return ImportResult{}, err
 	}
 	if p.Counts().Included == 0 && !p.hasLoanWrites(opts.EnableModules) {
-		return ImportResult{Warnings: loanWarnings(p.ModuleRecords, opts.EnableModules)}, nil
+		return ImportResult{Warnings: append(slices.Clone(p.LoanWarnings), loanWarnings(p.ModuleRecords, opts.EnableModules)...)}, nil
 	}
 	path, err := s.backup.Backup(ctx, app.BackupReasonImport)
 	if err != nil {
@@ -112,6 +112,7 @@ func (s *Service) ApplyImportWith(ctx context.Context, p ImportPlan, opts ApplyO
 		}
 		return ImportResult{}, err
 	}
+	res.Warnings = append(res.Warnings, p.LoanWarnings...)
 	res.Warnings = append(res.Warnings, loanWarnings(p.ModuleRecords, opts.EnableModules)...)
 	return res, nil
 }
