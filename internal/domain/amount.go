@@ -12,9 +12,10 @@ const maxAmountLen = 64
 // ParseAmount parses user input into Money of currency c. It is the single
 // amount parser for CLI and TUI. Accepted: optional sign, digits with
 // optional thousands separators (groups of exactly three), and an optional
-// decimal part, using the separators of loc. Input with more decimals than c
-// is rounded half away from zero. Anything else, including the other
-// locale's separators in the wrong place, fails with ErrInvalidAmount.
+// decimal part, using the separators of loc. Input with more decimals than c,
+// or out of the int64 minor-unit range, is rejected rather than rounded.
+// Anything else, including the other locale's separators in the wrong place,
+// fails with ErrInvalidAmount.
 func ParseAmount(s string, loc Locale, c Currency) (Money, error) {
 	if !loc.Valid() {
 		return Money{}, invalidValue("locale", string(loc))
@@ -39,18 +40,16 @@ func ParseAmount(s string, loc Locale, c Currency) (Money, error) {
 	if neg {
 		num.Neg(num)
 	}
-	// Scale to c's decimals; any excess fraction digits are rounded away.
-	den := big.NewInt(1)
-	if excess := len(frac) - c.Decimals(); excess > 0 {
-		den = pow10(excess)
-	} else {
-		num.Mul(num, pow10(-excess))
+	// Scale to c's decimals; excess fraction digits would alter the typed value.
+	if len(frac) > c.Decimals() {
+		return Money{}, newError(ErrInvalidAmount, map[string]any{"input": s, "decimals": c.Decimals()},
+			"amount %q has more than %d decimals", s, c.Decimals())
 	}
-	minor, err := RoundDiv(num, den)
-	if err != nil {
-		return Money{}, err
+	num.Mul(num, pow10(c.Decimals()-len(frac)))
+	if !num.IsInt64() {
+		return Money{}, newError(ErrInvalidAmount, map[string]any{"input": s}, "amount %q out of range", s)
 	}
-	return NewMoney(minor, c)
+	return NewMoney(num.Int64(), c)
 }
 
 // splitAmount validates the unsigned body and returns the integer digits

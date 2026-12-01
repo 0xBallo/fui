@@ -34,7 +34,7 @@ func newInvestBuyCmd(deps *Deps, svc *investing.Service) *cobra.Command {
 		Short: "Record a buy operation",
 		Args:  exactArgs(1),
 		Example: "  fui invest buy VWCE --account Broker --quantity 10 --price 100 --fees 1\n" +
-			"  fui invest buy BTC --account Exchange --quantity 0.01 --price 95000 --cash-account Cash EUR",
+			"  fui invest buy BTC --account Exchange --quantity 0,01 --price 95000 --cash-account Cash EUR",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runInvestOp(cmd, deps, svc, domain.OpBuy, args[0])
 		},
@@ -62,7 +62,7 @@ func newInvestDividendCmd(deps *Deps, svc *investing.Service) *cobra.Command {
 		Use:     "dividend SECURITY",
 		Short:   "Record a dividend operation",
 		Args:    exactArgs(1),
-		Example: "  fui invest dividend VWCE --account Broker --quantity 8 --price 0.5 --cash-account Cash",
+		Example: "  fui invest dividend VWCE --account Broker --quantity 8 --price 0,5 --cash-account Cash",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runInvestOp(cmd, deps, svc, domain.OpDividend, args[0])
 		},

@@ -167,7 +167,7 @@ func TestSetPrice(t *testing.T) {
 	ctx := context.Background()
 	e.addSec(t, etf)
 	p, err := e.svc.PlanSetPrice(ctx, investing.SetPriceRequest{Security: "vwce", Date: "2026-03-01", Price: "100.50"})
-	if err != nil || p.Changes[0].Op != app.OpCreate || p.Price.Price.Minor() != 10050 {
+	if err != nil || p.Changes[0].Op != app.OpCreate || p.Price.Price.Minor() != 10050000000 {
 		t.Fatalf("plan = %+v, %v", p, err)
 	}
 	if err := e.svc.ApplySetPrice(ctx, p); err != nil {

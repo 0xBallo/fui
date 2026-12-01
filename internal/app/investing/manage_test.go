@@ -220,7 +220,7 @@ func TestEditOp(t *testing.T) {
 		t.Fatalf("plan = %+v, %v", p, err)
 	}
 	got, err := e.svc.ApplyEditOp(ctx, p)
-	if err != nil || got.Quantity.Units() != 12 || got.UnitPrice.Minor() != 10100 || !got.Fees.IsZero() || got.CashTx != buy.CashTx {
+	if err != nil || got.Quantity.Units() != 12 || got.UnitPrice.Minor() != 10100000000 || !got.Fees.IsZero() || got.CashTx != buy.CashTx {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	err = e.store.Read(ctx, func(r app.Repos) error {

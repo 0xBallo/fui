@@ -119,6 +119,13 @@ func roundRat(r *big.Rat) (int64, error) {
 	return RoundDiv(r.Num(), r.Denom())
 }
 
+// Format renders q for display in loc: thousands separators and the locale's decimal separator,
+// with exactly Scale decimals. ParseQuantityLocale reads it back.
+func (q Quantity) Format(loc Locale) string {
+	dec, grp := loc.separators()
+	return formatMinor(q.units, q.scale, dec, grp)
+}
+
 // String formats q as a plain decimal with exactly Scale decimals.
 func (q Quantity) String() string {
 	neg := q.units < 0
@@ -140,6 +147,15 @@ func (q Quantity) String() string {
 // separator) into a Quantity of the given scale. Input with more decimals
 // than scale is rejected rather than rounded.
 func ParseQuantity(s string, scale int) (Quantity, error) {
+	return ParseQuantityLocale(s, scale, LocaleENUS)
+}
+
+// ParseQuantityLocale is ParseQuantity with the number grammar (decimal and
+// thousands separators) of loc, the same as ParseAmount.
+func ParseQuantityLocale(s string, scale int, loc Locale) (Quantity, error) {
+	if !loc.Valid() {
+		return Quantity{}, invalidValue("locale", string(loc))
+	}
 	if _, err := NewQuantity(0, scale); err != nil {
 		return Quantity{}, err
 	}
@@ -152,8 +168,8 @@ func ParseQuantity(s string, scale int) (Quantity, error) {
 	case strings.HasPrefix(s, "+"):
 		s = s[1:]
 	}
-	intPart, frac, _ := strings.Cut(s, ".")
-	if intPart == "" && frac == "" || !digitsOrEmpty(intPart) || !digitsOrEmpty(frac) {
+	intPart, frac, ok := splitAmount(s, loc)
+	if !ok {
 		return Quantity{}, newError(ErrInvalidAmount, map[string]any{"value": orig}, "invalid quantity %q", orig)
 	}
 	if len(frac) > scale {
@@ -172,13 +188,4 @@ func ParseQuantity(s string, scale int) (Quantity, error) {
 		return Quantity{}, newError(ErrOverflow, map[string]any{"value": orig}, "quantity %q out of range", orig)
 	}
 	return Quantity{units: n.Int64(), scale: scale}, nil
-}
-
-func digitsOrEmpty(s string) bool {
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return true
 }

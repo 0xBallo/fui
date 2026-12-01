@@ -63,7 +63,10 @@ func (s *Service) PlanAddAccount(ctx context.Context, req AddAccountRequest) (Ad
 		if err != nil {
 			return fmt.Errorf("list accounts: %w", err)
 		}
-		return checkAccountName(all, acct.Name, 0)
+		if err := checkAccountName(all, acct.Name, 0); err != nil {
+			return err
+		}
+		return checkAccountIBAN(all, acct.IBAN, 0)
 	})
 	if err != nil {
 		return AddAccountPlan{}, err
@@ -174,8 +177,12 @@ func (s *Service) ShowAccount(ctx context.Context, ref, at string) (AccountBalan
 	return out, err
 }
 
-// balanceAt is the opening balance plus every movement dated on or before at.
+// balanceAt is the opening balance plus every movement dated on or before at; the opening
+// balance only exists from the day the account was opened.
 func balanceAt(ctx context.Context, r Repos, a domain.Account, at domain.Date) (domain.Money, error) {
+	if at.Before(a.OpenedOn) {
+		return domain.NewMoney(0, a.Currency)
+	}
 	sum, err := r.Transactions().SumUpTo(ctx, a.ID, at)
 	if err != nil {
 		return domain.Money{}, fmt.Errorf("sum movements of %q: %w", a.Name, err)
@@ -224,6 +231,9 @@ func (s *Service) PlanEditAccount(ctx context.Context, req EditAccountRequest) (
 			return err
 		}
 		if err := checkAccountName(all, edited.Name, cur.ID); err != nil {
+			return err
+		}
+		if err := checkAccountIBAN(all, edited.IBAN, cur.ID); err != nil {
 			return err
 		}
 		out = EditAccountPlan{Plan: Plan{Changes: []Change{accountChange(OpUpdate, edited)}}, Account: edited}
@@ -320,6 +330,34 @@ func checkAccountName(all []domain.Account, name string, self domain.AccountID) 
 		if a.ID != self && equalNames(a.Name, name) {
 			return newError(ErrAlreadyExists, map[string]any{"entity": EntityAccount, "name": a.Name},
 				"an account named %q already exists", a.Name)
+		}
+	}
+	return nil
+}
+
+// openedNotices warns about each account in accts that the movement date precedes its opened-on
+// date: the opening balance does not count before then. It is a notice rather than an error so
+// history can still be backfilled into an account created today.
+func openedNotices(date domain.Date, accts ...domain.Account) []string {
+	var out []string
+	for _, a := range accts {
+		if date.Before(a.OpenedOn) {
+			out = append(out, fmt.Sprintf("warning: %s is before account %q was opened on %s", date, a.Name, a.OpenedOn))
+		}
+	}
+	return out
+}
+
+// checkAccountIBAN rejects an IBAN already held by another account: it identifies the account
+// when matching transfers.
+func checkAccountIBAN(all []domain.Account, iban string, self domain.AccountID) error {
+	if iban == "" {
+		return nil
+	}
+	for _, a := range all {
+		if a.ID != self && a.IBAN == iban {
+			return newError(ErrAlreadyExists, map[string]any{"entity": EntityAccount, "iban": iban, "name": a.Name},
+				"IBAN %s already belongs to account %q", iban, a.Name)
 		}
 	}
 	return nil

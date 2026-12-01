@@ -38,7 +38,7 @@ func TestQuantityParseString(t *testing.T) {
 		{"+1.5", 2, "1.50", nil},
 		{"0.00000001", 8, "0.00000001", nil},
 		{"-0.00000123", 8, "-0.00000123", nil},
-		{".5", 1, "0.5", nil},
+		{".5", 1, "", ErrInvalidAmount},
 		{"1.5", 0, "", ErrInvalidAmount},
 		{"abc", 2, "", ErrInvalidAmount},
 		{"", 2, "", ErrInvalidAmount},
@@ -385,4 +385,20 @@ func TestPositionQuantityProperty(t *testing.T) {
 			t.Fatalf("order dependent:\n%s", diff)
 		}
 	})
+}
+
+func TestParseQuantityLocale(t *testing.T) {
+	q, err := ParseQuantityLocale("0,05", 8, LocaleITIT)
+	if err != nil || q.String() != "0.05000000" {
+		t.Errorf("it-IT 0,05 = %v, %v", q, err)
+	}
+	if q, err = ParseQuantityLocale("1.234,5", 2, LocaleITIT); err != nil || q.String() != "1234.50" {
+		t.Errorf("it-IT 1.234,5 = %v, %v", q, err)
+	}
+	if _, err = ParseQuantityLocale("0.05", 8, LocaleITIT); !errors.Is(err, ErrInvalidAmount) {
+		t.Errorf("it-IT 0.05 err = %v, want invalid amount", err)
+	}
+	if _, err = ParseQuantityLocale("1", 2, Locale("xx")); !errors.Is(err, ErrInvalidValue) {
+		t.Errorf("bad locale err = %v", err)
+	}
 }

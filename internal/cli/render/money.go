@@ -62,6 +62,12 @@ func FormatPrice(p domain.Price, loc domain.Locale) string {
 	return withGrouping(s, ",", ".")
 }
 
+// FormatQuantity renders q for the table format with the locale's separators, so quantities and
+// prices in one row use the same decimal mark.
+func FormatQuantity(q domain.Quantity, loc domain.Locale) string {
+	return q.Format(loc)
+}
+
 // withGrouping swaps the "." decimal point of a machine number for dec and groups the integer
 // digits by thousands with grp.
 func withGrouping(s, dec, grp string) string {
