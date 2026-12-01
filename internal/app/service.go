@@ -123,6 +123,24 @@ func pickTag(tags []domain.Tag, ref string) (domain.Tag, error) {
 	return tags[i], nil
 }
 
+// pickTagExact resolves ref among tags by case-insensitive exact name only: destructive commands
+// must never fall back to a prefix or substring match (a repeated rm would delete another tag).
+func pickTagExact(tags []domain.Tag, ref string) (domain.Tag, error) {
+	var exact []domain.Tag
+	var names []string
+	for _, tg := range tags {
+		if equalNames(tg.Name, strings.TrimSpace(ref)) {
+			exact = append(exact, tg)
+			names = append(names, tg.Name)
+		}
+	}
+	i, err := domain.Resolve(ref, names)
+	if err != nil {
+		return domain.Tag{}, fmt.Errorf("tag: %w", err)
+	}
+	return exact[i], nil
+}
+
 // pickPayee resolves a user-typed payee reference among payees.
 func pickPayee(payees []domain.Payee, ref string) (domain.Payee, error) {
 	names := make([]string, len(payees))

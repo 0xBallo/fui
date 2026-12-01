@@ -14,14 +14,17 @@ func TestRequireRulesNil(t *testing.T) {
 	}
 }
 
-func TestParseRuleAmountNormalizesAbsolute(t *testing.T) {
+func TestParseRuleAmountRejectsNegative(t *testing.T) {
 	deps := &Deps{Config: &config.Config{Currency: "EUR", Locale: config.LocaleIT}}
-	got, err := parseRuleAmount(deps, "-10,50")
+	got, err := parseRuleAmount(deps, "10,50")
 	if err != nil {
 		t.Fatalf("parseRuleAmount: %v", err)
 	}
 	if got == nil || *got != 1050 {
 		t.Fatalf("parseRuleAmount = %v, want 1050", got)
+	}
+	if _, err := parseRuleAmount(deps, "-10,50"); err == nil {
+		t.Fatal("parseRuleAmount(-10,50) expected an error")
 	}
 }
 

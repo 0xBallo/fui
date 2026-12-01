@@ -22,7 +22,7 @@ func registerFilterFlags(cmd *cobra.Command) {
 	cmd.Flags().StringArrayP("category", "c", nil, "filter by category (repeatable)")
 	cmd.Flags().Bool("uncategorized", false, "only transactions without a category")
 	cmd.Flags().StringArrayP("tag", "t", nil, "filter by tag (repeatable; OR among themselves)")
-	cmd.Flags().StringArray("payee", nil, "filter by payee (repeatable; not supported yet, no payees archive)")
+	cmd.Flags().StringArray("payee", nil, "filter by payee (repeatable)")
 	cmd.Flags().String("min", "", "minimum amount, inclusive, on the absolute value")
 	cmd.Flags().String("max", "", "maximum amount, inclusive, on the absolute value")
 	cmd.Flags().Bool("income", false, "only inflows (incompatible with --expense)")
