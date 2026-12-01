@@ -34,9 +34,6 @@ type NetWorthResult struct {
 // present only when its module is enabled. Liquidity is every non-loan account, archived
 // included; loan liability accounts count as debts, never as liquidity.
 func (a *Analytics) NetWorthReport(ctx context.Context, req ReportRequest) (NetWorthResult, error) {
-	if err := a.gate(); err != nil {
-		return NetWorthResult{}, err
-	}
 	p, err := a.period(req.Period)
 	if err != nil {
 		return NetWorthResult{}, err
@@ -93,9 +90,6 @@ func accountKindEnabled(set module.Set, kind domain.AccountKind) bool {
 
 // NetWorthAt composes the net worth at date; a zero date means today.
 func (a *Analytics) NetWorthAt(ctx context.Context, at domain.Date) (NetWorthPoint, error) {
-	if err := a.gate(); err != nil {
-		return NetWorthPoint{}, err
-	}
 	if at.IsZero() {
 		today, err := a.today()
 		if err != nil {

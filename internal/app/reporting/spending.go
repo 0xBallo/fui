@@ -124,9 +124,6 @@ func mapSpendingRows(rows []domain.CategoryTotal, categoryNames map[domain.Categ
 // transaction fully in each of its tags and in an "untagged" row, so tag rows may sum above
 // the total; the other groupings sum to it.
 func (a *Analytics) Spending(ctx context.Context, req ReportRequest) (GroupedResult, error) {
-	if err := a.gate(); err != nil {
-		return GroupedResult{}, err
-	}
 	by, err := reportGroup(req.GroupBy, domain.GroupCategory)
 	if err != nil {
 		return GroupedResult{}, err

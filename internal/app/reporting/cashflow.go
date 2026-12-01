@@ -126,9 +126,6 @@ func (result *CashFlowResult) computeTotals() error {
 // counts a transaction fully in each of its tags and in an "untagged" row, so tag rows may sum
 // away from the total; the other groupings sum to it.
 func (a *Analytics) CashFlow(ctx context.Context, req ReportRequest) (GroupedResult, error) {
-	if err := a.gate(); err != nil {
-		return GroupedResult{}, err
-	}
 	by, err := reportGroup(req.GroupBy, domain.GroupMonth)
 	if err != nil {
 		return GroupedResult{}, err
