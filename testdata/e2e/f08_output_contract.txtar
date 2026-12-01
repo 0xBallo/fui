@@ -1,0 +1,155 @@
+# F08: output contract — saved reports, snake_case simulate JSON, export json/csv, payee/tags in lists,
+# --csv/--json honoured everywhere, agent mode, dry-run wording, undo preview, keyset order.
+exec fui init --currency EUR --preset expense
+exec fui module enable analytics
+exec fui module enable simulations
+exec fui module enable loans
+exec fui module enable assets
+exec fui account add Cash --kind cash --currency EUR --opening-balance 0
+exec fui account add Checking --kind checking --currency EUR --opening-balance 100000
+exec fui add -- -40,00 Lunch -c Groceries -a Cash --payee Coop --tag food --date 2026-01-05
+exec fui add -- -2,00 second -a Cash --date 2026-01-05
+
+# S19.B5: a saved report runs in every format
+exec fui report save jan spending --period 2026-01 --yes
+exec fui report run jan
+stdout 'Groceries'
+exec fui report run jan --csv
+stdout 'CATEGORY,TOTAL'
+exec fui report run jan --json
+stdout '"category_name":"Groceries"'
+stdout '"total":-?[0-9]+'
+! stdout '"Total"'
+! stdout '"CategoryName"'
+exec fui report save cf cash-flow --period 2026-01 --yes
+exec fui report run cf --json
+! stdout '"Months"'
+
+# S16.B1 / S19.B6: simulate JSON is snake_case
+exec fui simulate investment --initial 10000 --years 2 --rate 5 --json
+stdout '"gross_gain"'
+stdout '"pessimistic"'
+! stdout '"GrossGain"'
+exec fui simulate pac --monthly 200 --years 2 --rate 4 --json
+stdout '"contributions"'
+! stdout '"Contributions"'
+exec fui simulate save a investment --initial 1000 --years 2 --rate 5
+exec fui simulate save b investment --initial 1000 --years 3 --rate 5
+exec fui simulate compare a b --json
+stdout '"params_json"'
+! stdout '"ParamsJSON"'
+
+# S16.B4 / S18.B5 / S03.B9 / S05.B8: export and list carry payee and tags; --json picks JSON
+exec fui export --json -a Cash
+stdout '"amount": -4000'
+stdout '"payee": "Coop"'
+stdout '"tags": \['
+! stdout 'amount_minor'
+exec fui export --csv -a Cash
+stdout 'external_id,payee,tags'
+stdout 'Coop,food'
+exec fui export --format csv -a Cash
+stdout 'external_id,payee,tags'
+exec fui export --format json --csv -a Cash
+stdout '"amount": -4000'
+exec fui tx list --json
+stdout '"payee":"Coop"'
+exec fui tx list --csv
+stdout 'PAYEE,TAGS'
+stdout 'Coop,food'
+exec fui tx list --json --from 2026-01-05 --to 2026-01-05
+stdout '(?s)"description":"second".*"description":"Lunch"'
+
+# S01.B5: --csv on module list, --json on config set
+exec fui module list --csv
+stdout 'ID,ENABLED,DEFAULT'
+exec fui config set currency EUR --json
+stdout '"key":"currency"'
+
+# S01.B10: module messages
+exec fui module disable budget --yes
+stdout 'Disabled: budget'
+! stdout 'Enabled modules'
+exec fui module enable budget
+stdout 'Enabled: budget'
+exec fui module enable budget
+stdout 'already enabled'
+
+# S12.B1: recurring list --csv
+exec fui recurring add --account Checking --amount -9,99 --description Netflix --every 1 --unit months --start 2026-12-15
+exec fui recurring list --csv
+stdout 'ID,ACCOUNT,CATEGORY,DESCRIPTION,AMOUNT,EVERY,NEXT_DATE'
+stdout 'Netflix,-9.99,1 months,2026-12-15'
+
+# S13.B7: loan and asset CSV
+exec fui loan add Mutuo --kind mortgage --principal 100000 --term-months 12 --rate 3,00 --rate-type fixed --debit Checking --disbursed 2025-01-01
+exec fui loan schedule Mutuo --csv
+stdout 'DUE,PRINCIPAL,INTEREST,FEES,REMAINING'
+stdout '^2025-02-01,'
+exec fui loan show Mutuo --csv
+stdout 'FIELD,VALUE'
+stdout 'principal,100000.00'
+exec fui loan run --until 2025-03-31 --csv
+stdout 'CREATED'
+exec fui asset add Casa --kind property --value 100000 --purchase-date 2026-01-01
+exec fui asset value Casa 110000 --date 2026-06-01
+exec fui asset show Casa --csv
+stdout 'NAME,KIND,CURRENCY,PURCHASE DATE'
+stdout 'Casa,property,EUR,2026-01-01,100000.00'
+stdout '2026-06-01,110000.00$'
+
+# S08.B8 / S07.B7: the import preview is CSV only and has no misleading bulk note
+exec fui import s.fui.jsonl --create-accounts --dry-run --csv
+stdout 'FIELD,VALUE'
+! stdout 'warning:'
+! stdout 'bulk change'
+exec fui import s.fui.jsonl --create-accounts --dry-run
+! stdout 'bulk change'
+
+# S09.B4: rule apply wording
+exec fui rule add lunchrule --contains second --category Groceries --priority 10
+exec fui rule apply --uncategorized --dry-run
+stdout 'Would apply to 1'
+! stdout 'bulk change'
+exec fui rule apply --uncategorized --yes
+stdout 'Applied to 1'
+! stdout 'bulk change'
+
+# S03.B7 / S19.B8: a dry-run add announces no created payee/tag
+exec fui add -- -5 x -a Cash --payee ZZDry --tag zzdry --dry-run
+! stderr 'created'
+exec fui payee list
+! stdout 'ZZDry'
+
+# S05.B7: undo previews before refusing without --yes
+exec fui add -- -1 undoable -a Cash
+! exec fui undo
+stdout 'OP'
+stderr 'confirmation required'
+
+# S18.B2 / B3 / B4: agent mode
+env FUI_AGENT=1
+exec fui category list --csv
+stdout 'NAME'
+! stdout '^\['
+exec fui account list --csv
+! stdout '^\['
+! exec fui account list --json --csv
+stderr '"error":'
+exec fui config set locale it-IT --yes
+stdout '"key":"locale"'
+env FUI_AGENT=
+
+# S01.B10: a broken config has its own error code
+cp bad.toml $XDG_CONFIG_HOME/fui/config.toml
+! exec fui account list --json
+stderr '"code":"invalid_config"'
+
+-- bad.toml --
+currency = [unterminated
+-- s.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"s.fui.jsonl"}}
+{"type":"account","ref":"a","name":"AccountA","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"a","id":"t3","date":"2026-10-03","amount":-1200,"currency":"EUR","description":"Shop","payee":"Corner Shop","status":"booked","category":"Groceries","tags":["weekly"]}
+{"type":"balance","account":"a","date":"2026-10-05","amount":99999}
+{"type":"end","transactions":1,"errors":0}

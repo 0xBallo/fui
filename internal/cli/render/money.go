@@ -25,6 +25,22 @@ func FormatDateMachine(d domain.Date) string {
 	return d.String()
 }
 
+// moneyCell renders m for a table (localized) or CSV (machine) cell.
+func moneyCell(f Format, m domain.Money, loc domain.Locale) string {
+	if f == CSV {
+		return FormatMoneyMachine(m)
+	}
+	return FormatMoney(m, loc)
+}
+
+// dateCell renders d for a table (localized) or CSV (ISO) cell.
+func dateCell(f Format, d domain.Date, loc domain.Locale) string {
+	if f == CSV {
+		return FormatDateMachine(d)
+	}
+	return FormatDate(d, loc)
+}
+
 // FormatMoney renders m for the table format, per locale, with a leading "-" on outflows.
 func FormatMoney(m domain.Money, loc domain.Locale) string {
 	return domain.FormatAmount(m, loc)

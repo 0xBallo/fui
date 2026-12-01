@@ -98,7 +98,7 @@ for a data or I/O error. Prefer `--json` over parsing table output.
 ### Agent mode
 
 Set `FUI_AGENT=1` in the environment to make fui behave predictably for unattended or scripted
-use: it never prompts, always renders `--json`, and refuses any write that lacks `--yes`
+use: it never prompts, renders `--json` by default (an explicit `--csv` still gets CSV), and refuses any write that lacks `--yes`
 (`confirmation_required` error) so nothing is applied without an explicit, already-reviewed flag.
 
 ## Typical flows

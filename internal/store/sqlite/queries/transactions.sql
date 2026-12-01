@@ -130,7 +130,7 @@ WHERE (@from_date = '' OR date >= @from_date)
     AND (
         @after_set = 0
         OR (@desc = 0 AND (date > @after_date OR (date = @after_date AND transactions.id > @after_id)))
-        OR (@desc = 1 AND (date < @after_date OR (date = @after_date AND transactions.id > @after_id)))
+        OR (@desc = 1 AND (date < @after_date OR (date = @after_date AND transactions.id < @after_id)))
     )
     AND (@sort_key = 'date' OR @sort_key = 'amount' OR @sort_key = 'payee')
     AND (
@@ -146,6 +146,7 @@ ORDER BY
     CASE WHEN ?22 = 'date' AND ?19 = 1 THEN date END DESC,
     CASE WHEN ?22 = 'amount' AND ?19 = 0 THEN transactions.amount_minor END ASC,
     CASE WHEN ?22 = 'amount' AND ?19 = 1 THEN transactions.amount_minor END DESC,
+    CASE WHEN ?19 = 1 THEN transactions.id END DESC,
     id ASC
 LIMIT CASE
     WHEN @limit_value <= 0 THEN -1

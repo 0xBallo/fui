@@ -90,15 +90,15 @@ func TestWriteModuleSetResultBranches(t *testing.T) {
 	var out bytes.Buffer
 	deps := &Deps{Stdout: &out}
 
-	if err := writeModuleSetResult(deps, runtimeFlags{}, enabled); err != nil {
+	if err := writeModuleSetResult(deps, runtimeFlags{}, "Enabled: budget.", enabled); err != nil {
 		t.Fatalf("writeModuleSetResult text: %v", err)
 	}
-	if !strings.Contains(out.String(), "Enabled modules:") {
+	if !strings.Contains(out.String(), "Enabled: budget.\nNow enabled:") {
 		t.Fatalf("writeModuleSetResult text output = %q, want label", out.String())
 	}
 
 	out.Reset()
-	if err := writeModuleSetResult(deps, runtimeFlags{format: render.JSON}, enabled); err != nil {
+	if err := writeModuleSetResult(deps, runtimeFlags{format: render.JSON}, "", enabled); err != nil {
 		t.Fatalf("writeModuleSetResult json: %v", err)
 	}
 	if !strings.Contains(out.String(), `"enabled":["budget","core"]`) {

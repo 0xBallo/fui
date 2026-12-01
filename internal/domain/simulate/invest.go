@@ -46,29 +46,33 @@ type Params struct {
 
 // YearRow is the state at the end of one year.
 type YearRow struct {
-	Year          int
-	Contributions int64 // cumulative, initial capital included
-	Nominal       int64
-	Real          int64 // Nominal deflated by inflation
-	GrossGain     int64
+	Year          int   `json:"year"`
+	Contributions int64 `json:"contributions"` // cumulative, initial capital included
+	Nominal       int64 `json:"nominal"`
+	Real          int64 `json:"real"` // Nominal deflated by inflation
+	GrossGain     int64 `json:"gross_gain"`
 }
 
 // Result is the outcome of one run.
 type Result struct {
-	Rows          []YearRow
-	Contributions int64
-	Nominal       int64
-	Real          int64
-	GrossGain     int64
-	Tax           int64
-	NetGain       int64
+	Rows          []YearRow `json:"rows"`
+	Contributions int64     `json:"contributions"`
+	Nominal       int64     `json:"nominal"`
+	Real          int64     `json:"real"`
+	GrossGain     int64     `json:"gross_gain"`
+	Tax           int64     `json:"tax"`
+	NetGain       int64     `json:"net_gain"`
 }
 
 // Rates are the three annual returns compared side by side, in basis points.
 type Rates struct{ Pessimistic, Base, Optimistic int64 }
 
 // Triple holds the outcome for each of the three rates.
-type Triple struct{ Pessimistic, Base, Optimistic Result }
+type Triple struct {
+	Pessimistic Result `json:"pessimistic"`
+	Base        Result `json:"base"`
+	Optimistic  Result `json:"optimistic"`
+}
 
 func (f Frequency) valid() bool {
 	return f == FrequencyNone || f == FrequencyMonthly || f == FrequencyQuarterly || f == FrequencyYearly

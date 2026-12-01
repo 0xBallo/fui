@@ -182,8 +182,9 @@ func importSummaryRows(p importing.ImportPlan) Rows {
 
 // WriteImportPlan renders the preview of `import`: --json is the full ImportPlanDTO; the table
 // and CSV formats show the summary counts, then one line per unmapped ref (the detail the user
-// most needs to act on before importing again).
-func WriteImportPlan(w io.Writer, f Format, p importing.ImportPlan) error {
+// most needs to act on before importing again). With --csv the free-text detail lines go to diag
+// (stderr), so that w holds RFC 4180 CSV only.
+func WriteImportPlan(w io.Writer, f Format, diag io.Writer, p importing.ImportPlan) error {
 	if f == JSON {
 		return WriteJSON(w, importPlanDTO(p))
 	}
@@ -197,15 +198,10 @@ func WriteImportPlan(w io.Writer, f Format, p importing.ImportPlan) error {
 	if err != nil {
 		return err
 	}
-	if err := writeImportDetails(w, p); err != nil {
-		return err
+	if f == CSV {
+		return writeImportDetails(diag, p)
 	}
-	if p.Bulk {
-		if _, werr := fmt.Fprintln(w, "This is a bulk change: it needs --yes or a confirmation."); werr != nil {
-			return fmt.Errorf("write plan note: %w", werr)
-		}
-	}
-	return nil
+	return writeImportDetails(w, p)
 }
 
 // importDetailLines lists what the user should review before confirming: one line per item,

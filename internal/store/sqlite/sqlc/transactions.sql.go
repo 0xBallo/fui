@@ -240,7 +240,7 @@ WHERE (?1 = '' OR date >= ?1)
     AND (
         ?18 = 0
         OR (?19 = 0 AND (date > ?20 OR (date = ?20 AND transactions.id > ?21)))
-        OR (?19 = 1 AND (date < ?20 OR (date = ?20 AND transactions.id > ?21)))
+        OR (?19 = 1 AND (date < ?20 OR (date = ?20 AND transactions.id < ?21)))
     )
     AND (?22 = 'date' OR ?22 = 'amount' OR ?22 = 'payee')
     AND (
@@ -256,6 +256,7 @@ ORDER BY
     CASE WHEN ?22 = 'date' AND ?19 = 1 THEN date END DESC,
     CASE WHEN ?22 = 'amount' AND ?19 = 0 THEN transactions.amount_minor END ASC,
     CASE WHEN ?22 = 'amount' AND ?19 = 1 THEN transactions.amount_minor END DESC,
+    CASE WHEN ?19 = 1 THEN transactions.id END DESC,
     id ASC
 LIMIT CASE
     WHEN ?24 <= 0 THEN -1

@@ -330,7 +330,8 @@ func (f TxFilter) matchesText(searchText string) bool {
 }
 
 // Less reports whether a sorts before b under the filter's sort settings.
-// When the chosen sort key ties, ID is the final deterministic tie-breaker.
+// When the chosen sort key ties, ID is the final deterministic tie-breaker, in the same direction
+// as the sort (so a descending list is newest first, with the highest ID first among equal dates).
 func (f TxFilter) Less(a, b Transaction, payeeA, payeeB string) bool {
 	cmp := 0
 	switch f.sort {
@@ -351,6 +352,9 @@ func (f TxFilter) Less(a, b Transaction, payeeA, payeeB string) bool {
 	}
 	if cmp > 0 {
 		return false
+	}
+	if f.desc {
+		return a.ID > b.ID
 	}
 	return a.ID < b.ID
 }

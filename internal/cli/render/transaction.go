@@ -72,11 +72,12 @@ func transactionTableRows(items []app.TxView, loc domain.Locale) Rows {
 // transactionCSVRows builds --csv rows: dates and amounts are always machine format, independent
 // of locale (there is no loc parameter to misuse).
 func transactionCSVRows(items []app.TxView) Rows {
-	t := Rows{Header: []string{"DATE", "ACCOUNT", "CATEGORY", "DESCRIPTION", "AMOUNT", "STATUS"}, MoneyCols: []int{4}}
+	t := Rows{Header: []string{"DATE", "ACCOUNT", "CATEGORY", "DESCRIPTION", "AMOUNT", "STATUS", "PAYEE", "TAGS"}, MoneyCols: []int{4}}
 	for _, v := range items {
 		t.Body = append(t.Body, []string{
 			FormatDateMachine(v.Transaction.Date), v.Account, v.Category, v.Transaction.Description,
 			FormatMoneyMachine(v.Transaction.Amount), string(v.Transaction.Status),
+			v.Payee, strings.Join(v.Tags, ";"),
 		})
 	}
 	return t
