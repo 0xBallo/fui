@@ -82,8 +82,10 @@ func (p Params) validate() error {
 		return fmt.Errorf("%w: inflation and contribution growth must be above -100%%", ErrInvalidParams)
 	case p.Initial < 0 || p.Contribution < 0:
 		return fmt.Errorf("%w: amounts must not be negative", ErrInvalidParams)
-	case p.TaxBP < 0 || p.TaxBP > 10000 || p.CostBP < 0:
-		return fmt.Errorf("%w: tax must be 0..10000 bp and cost >= 0", ErrInvalidParams)
+	case p.TaxBP < 0 || p.TaxBP > 10000:
+		return fmt.Errorf("%w: tax must be between 0%% and 100%%", ErrInvalidParams)
+	case p.CostBP < 0:
+		return fmt.Errorf("%w: cost must not be negative", ErrInvalidParams)
 	case !p.Frequency.valid():
 		return fmt.Errorf("%w: unknown frequency %d", ErrInvalidParams, p.Frequency)
 	case p.Compounding != CompoundMonthly && p.Compounding != CompoundAnnual:

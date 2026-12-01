@@ -50,7 +50,7 @@ func (c *Config) Get(key string) (string, error) {
 		if strings.HasPrefix(key, "import.profiles.") {
 			return c.getProfileField(key)
 		}
-		return "", fmt.Errorf("unknown configuration key: %q", key)
+		return "", inputErrorf("unknown configuration key: %q", key)
 	}
 }
 
@@ -67,12 +67,12 @@ func (c *Config) getForecast(key string) (string, bool) {
 func (c *Config) getProfileField(key string) (string, error) {
 	parts := strings.Split(key, ".")
 	if len(parts) != 4 {
-		return "", fmt.Errorf("invalid profile key format: %q", key)
+		return "", inputErrorf("invalid profile key format: %q", key)
 	}
 	name, field := parts[2], parts[3]
 	p, ok := c.Import.Profiles[name]
 	if !ok {
-		return "", fmt.Errorf("profile %q not found", name)
+		return "", inputErrorf("profile %q not found", name)
 	}
 
 	if val, found := getProfileColumn(&p, field); found {
@@ -81,7 +81,7 @@ func (c *Config) getProfileField(key string) (string, error) {
 	if val, found := getProfileFormat(&p, field); found {
 		return val, nil
 	}
-	return "", fmt.Errorf("unknown profile field %q in key %q", field, key)
+	return "", inputErrorf("unknown profile field %q in key %q", field, key)
 }
 
 func getProfileColumn(p *CSVProfile, field string) (string, bool) {
@@ -190,7 +190,7 @@ func (c *Config) applyKey(key, value string) error {
 				return err
 			}
 		} else {
-			return fmt.Errorf("unknown configuration key: %q", key)
+			return inputErrorf("unknown configuration key: %q", key)
 		}
 	}
 	return nil
@@ -213,7 +213,7 @@ func (c *Config) setScalarField(key, value string) (bool, error) {
 	case "month_start_day":
 		day, err := strconv.Atoi(value)
 		if err != nil {
-			return true, fmt.Errorf("invalid value for key %q: %q (expected integer)", key, value)
+			return true, inputErrorf("invalid value for key %q: %q (expected integer)", key, value)
 		}
 		if err := validateMonthStartDay(day); err != nil {
 			return true, err
@@ -271,7 +271,7 @@ func (c *Config) setComplexField(key, value string) (bool, error) {
 	case "backup.keep":
 		keep, err := strconv.Atoi(value)
 		if err != nil {
-			return true, fmt.Errorf("invalid value for key %q: %q (expected integer)", key, value)
+			return true, inputErrorf("invalid value for key %q: %q (expected integer)", key, value)
 		}
 		if err := validateBackupKeep(keep); err != nil {
 			return true, err
@@ -281,7 +281,7 @@ func (c *Config) setComplexField(key, value string) (bool, error) {
 	case "connectors.timeout":
 		var d Duration
 		if err := d.UnmarshalText([]byte(value)); err != nil {
-			return true, fmt.Errorf("invalid value for key %q: %w", key, err)
+			return true, inputErrorf("invalid value for key %q: %w", key, err)
 		}
 		if err := validateTimeout(d); err != nil {
 			return true, err
@@ -295,7 +295,7 @@ func (c *Config) setComplexField(key, value string) (bool, error) {
 		}
 		validated, err := module.Validate(ids)
 		if err != nil {
-			return true, fmt.Errorf("invalid value for key %q: %w", "modules.enabled", err)
+			return true, inputErrorf("invalid value for key %q: %w", "modules.enabled", err)
 		}
 		if err := validateModulesEnabled(validated.IDs()); err != nil {
 			return true, err
@@ -327,7 +327,7 @@ func (c *Config) setForecastHorizon(key, value string) (bool, error) {
 func (c *Config) setProfileField(key, value string) error {
 	parts := strings.Split(key, ".")
 	if len(parts) != 4 {
-		return fmt.Errorf("invalid profile key format: %q", key)
+		return inputErrorf("invalid profile key format: %q", key)
 	}
 	name, field := parts[2], parts[3]
 	if c.Import.Profiles == nil {
@@ -345,7 +345,7 @@ func (c *Config) setProfileField(key, value string) error {
 		return err
 	}
 	if !handled {
-		return fmt.Errorf("unknown profile field %q in key %q", field, key)
+		return inputErrorf("unknown profile field %q in key %q", field, key)
 	}
 
 	c.Import.Profiles[name] = p
@@ -397,10 +397,10 @@ func setProfileFormat(p *CSVProfile, key, field, value string) (bool, error) {
 	case "skip_rows":
 		rows, err := strconv.Atoi(value)
 		if err != nil {
-			return true, fmt.Errorf("invalid value for key %q: %q (expected integer)", key, value)
+			return true, inputErrorf("invalid value for key %q: %q (expected integer)", key, value)
 		}
 		if rows < 0 {
-			return true, fmt.Errorf("invalid value for key %q: must be non-negative", key)
+			return true, inputErrorf("invalid value for key %q: must be non-negative", key)
 		}
 		p.SkipRows = rows
 		return true, nil
@@ -412,14 +412,14 @@ func setProfileFormat(p *CSVProfile, key, field, value string) (bool, error) {
 func parseModuleIDs(value string) ([]module.ID, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return nil, fmt.Errorf("invalid value for key %q: empty list", "modules.enabled")
+		return nil, inputErrorf("invalid value for key %q: empty list", "modules.enabled")
 	}
 	parts := strings.Split(value, ",")
 	out := make([]module.ID, 0, len(parts))
 	for _, p := range parts {
 		id := module.ID(strings.TrimSpace(p))
 		if id == "" {
-			return nil, fmt.Errorf("invalid value for key %q: empty module id", "modules.enabled")
+			return nil, inputErrorf("invalid value for key %q: empty module id", "modules.enabled")
 		}
 		out = append(out, id)
 	}
@@ -446,7 +446,7 @@ func (c *Config) ModulesEnabled() (module.Set, error) {
 func (c *Config) SetModulesEnabled(_ context.Context, ids []module.ID) error {
 	validated, err := module.Validate(ids)
 	if err != nil {
-		return fmt.Errorf("invalid value for key %q: %w", "modules.enabled", err)
+		return inputErrorf("invalid value for key %q: %w", "modules.enabled", err)
 	}
 	return c.Set("modules.enabled", joinModuleIDs(validated.IDs()))
 }

@@ -1,0 +1,56 @@
+# F09: argument parsing, exit-code classification and validation of CLI input.
+exec fui init --preset expense --currency EUR
+exec fui module enable investments
+exec fui account add Brk --kind investment --currency EUR
+exec fui account add Chk --kind checking --currency EUR --opening-balance 1000
+exec fui security add VWCE --kind etf --ticker VWCE --currency EUR
+
+# missing required flags report missing_field, not a downstream parse error
+! exec fui invest buy VWCE --account Brk --quantity 1 --no-input --json
+stderr '"code":"missing_field"'
+stderr 'price'
+! exec fui invest buy VWCE --quantity 1 --price 100,00 --no-input --json
+stderr '"code":"missing_field"'
+stderr 'account'
+
+# import undo with a non-numeric batch is an invalid value
+! exec fui import undo abc
+stderr 'invalid batch id "abc"'
+! stderr 'missing field'
+
+# one help entry, unknown subcommands fail
+exec fui --help
+stdout -count=1 '^  help '
+! exec fui account bogus
+stderr 'unknown command "bogus"'
+! exec fui help bogus
+stderr 'unknown'
+! exec fui completion powershell
+stderr 'unknown command'
+exec fui account
+stdout 'Usage'
+
+# invalid FUI_LOG is rejected
+env FUI_LOG=bogus
+! exec fui account list
+stderr 'FUI_LOG'
+env FUI_LOG=
+
+# paging: limit must be positive, the cursor is a pair
+exec fui add -a Chk -- -5 one --date 2026-01-02
+exec fui add -a Chk -- -6 two --date 2026-01-03
+! exec fui tx list --limit 0
+stderr 'invalid_filter|--limit'
+! exec fui tx list --limit -3 --json
+stderr '"code":"invalid_filter"'
+! exec fui tx search one --limit -3
+stderr '--limit'
+! exec fui tx list --after-id 5
+stderr 'together'
+! exec fui tx list --after-date 2026-01-01 --json
+stderr '"code":"invalid_filter"'
+! exec fui tx list --after-date 2026-01-03 --after-id 2 --sort amount
+stderr '--sort'
+exec fui tx list --after-date 2026-01-03 --after-id 2 --json
+stdout 'one'
+! stdout 'two'

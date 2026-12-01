@@ -56,11 +56,11 @@ func (c *Config) Validate() error {
 
 func validateCurrency(curr string) error {
 	if len(curr) != 3 {
-		return fmt.Errorf("invalid value for key %q: %q (expected 3-letter ISO code)", "currency", curr)
+		return inputErrorf("invalid value for key %q: %q (expected 3-letter ISO code)", "currency", curr)
 	}
 	for _, r := range curr {
 		if !unicode.IsLetter(r) || !unicode.IsUpper(r) {
-			return fmt.Errorf("invalid value for key %q: %q (expected 3-letter ISO code)", "currency", curr)
+			return inputErrorf("invalid value for key %q: %q (expected 3-letter ISO code)", "currency", curr)
 		}
 	}
 	return nil
@@ -71,13 +71,13 @@ func validateLocale(loc string) error {
 	case LocaleIT, LocaleUS:
 		return nil
 	default:
-		return fmt.Errorf("invalid value for key %q: %q (allowed: %s, %s)", "locale", loc, LocaleIT, LocaleUS)
+		return inputErrorf("invalid value for key %q: %q (allowed: %s, %s)", "locale", loc, LocaleIT, LocaleUS)
 	}
 }
 
 func validateMonthStartDay(day int) error {
 	if day < 1 || day > 31 {
-		return fmt.Errorf("invalid value for key %q: %d (must be between 1 and 31)", "month_start_day", day)
+		return inputErrorf("invalid value for key %q: %d (must be between 1 and 31)", "month_start_day", day)
 	}
 	return nil
 }
@@ -87,7 +87,7 @@ func validateWeekStart(ws string) error {
 	case WeekStartMonday, WeekStartSunday:
 		return nil
 	default:
-		return fmt.Errorf("invalid value for key %q: %q (allowed: %s, %s)", "week_start", ws, WeekStartMonday, WeekStartSunday)
+		return inputErrorf("invalid value for key %q: %q (allowed: %s, %s)", "week_start", ws, WeekStartMonday, WeekStartSunday)
 	}
 }
 
@@ -96,7 +96,7 @@ func validateTheme(th string) error {
 	case ThemeAuto, ThemeLatte, ThemeFrappe, ThemeMacchiato, ThemeMocha, ThemeTerminal, ThemeHighContrast:
 		return nil
 	default:
-		return fmt.Errorf("invalid value for key %q: %q (allowed: %s)", "theme", th, strings.Join(allThemes(), ", "))
+		return inputErrorf("invalid value for key %q: %q (allowed: %s)", "theme", th, strings.Join(allThemes(), ", "))
 	}
 }
 
@@ -106,7 +106,7 @@ func validateThemeFlavor(key, value string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("invalid value for key %q: %q (allowed: %s)", key, value, strings.Join(themeFlavors, ", "))
+	return inputErrorf("invalid value for key %q: %q (allowed: %s)", key, value, strings.Join(themeFlavors, ", "))
 }
 
 func allThemes() []string {
@@ -118,20 +118,20 @@ func validateBudgetMode(mode string) error {
 	case BudgetModeCap, BudgetModeEnvelope:
 		return nil
 	default:
-		return fmt.Errorf("invalid value for key %q: %q (allowed: %s, %s)", "budget.mode", mode, BudgetModeCap, BudgetModeEnvelope)
+		return inputErrorf("invalid value for key %q: %q (allowed: %s, %s)", "budget.mode", mode, BudgetModeCap, BudgetModeEnvelope)
 	}
 }
 
 func validateBackupKeep(keep int) error {
 	if keep <= 0 {
-		return fmt.Errorf("invalid value for key %q: %d (must be greater than 0)", "backup.keep", keep)
+		return inputErrorf("invalid value for key %q: %d (must be greater than 0)", "backup.keep", keep)
 	}
 	return nil
 }
 
 func validateTimeout(d Duration) error {
 	if d.Duration() <= 0 {
-		return fmt.Errorf("invalid value for key %q: must be positive duration", "connectors.timeout")
+		return inputErrorf("invalid value for key %q: must be positive duration", "connectors.timeout")
 	}
 	return nil
 }
@@ -151,14 +151,14 @@ func normalizeHorizon(key, value string) (string, error) {
 	}
 	n, err := strconv.Atoi(digits)
 	if err != nil || n <= 0 || digits[0] == '+' {
-		return "", fmt.Errorf("invalid value for key %q: %q (expected Nd, Nw, Nm or a number of days greater than 0)", key, value)
+		return "", inputErrorf("invalid value for key %q: %q (expected Nd, Nw, Nm or a number of days greater than 0)", key, value)
 	}
 	return strconv.Itoa(n) + unit, nil
 }
 
 func validateModulesEnabled(ids []module.ID) error {
 	if _, err := module.Validate(ids); err != nil {
-		return fmt.Errorf("invalid value for key %q: %w", "modules.enabled", err)
+		return inputErrorf("invalid value for key %q: %w", "modules.enabled", err)
 	}
 	return nil
 }
@@ -166,21 +166,21 @@ func validateModulesEnabled(ids []module.ID) error {
 func validateProfiles(profiles map[string]CSVProfile) error {
 	for name, p := range profiles {
 		if p.DateColumn == "" {
-			return fmt.Errorf("invalid value for key %q: must not be empty", fmt.Sprintf("import.profiles.%s.date_column", name))
+			return inputErrorf("invalid value for key %q: must not be empty", fmt.Sprintf("import.profiles.%s.date_column", name))
 		}
 		if p.DescriptionColumn == "" {
-			return fmt.Errorf("invalid value for key %q: must not be empty", fmt.Sprintf("import.profiles.%s.description_column", name))
+			return inputErrorf("invalid value for key %q: must not be empty", fmt.Sprintf("import.profiles.%s.description_column", name))
 		}
 		hasAmount := p.AmountColumn != ""
 		hasDebitCredit := p.DebitColumn != "" && p.CreditColumn != ""
 		if !hasAmount && !hasDebitCredit {
-			return fmt.Errorf("invalid value for key %q: either amount_column or both debit_column and credit_column must be specified", fmt.Sprintf("import.profiles.%s.amount_column", name))
+			return inputErrorf("invalid value for key %q: either amount_column or both debit_column and credit_column must be specified", fmt.Sprintf("import.profiles.%s.amount_column", name))
 		}
 		if p.DateFormat == "" {
-			return fmt.Errorf("invalid value for key %q: must not be empty", fmt.Sprintf("import.profiles.%s.date_format", name))
+			return inputErrorf("invalid value for key %q: must not be empty", fmt.Sprintf("import.profiles.%s.date_format", name))
 		}
 		if p.SkipRows < 0 {
-			return fmt.Errorf("invalid value for key %q: must be non-negative", fmt.Sprintf("import.profiles.%s.skip_rows", name))
+			return inputErrorf("invalid value for key %q: must be non-negative", fmt.Sprintf("import.profiles.%s.skip_rows", name))
 		}
 	}
 	return nil

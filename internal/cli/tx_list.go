@@ -22,8 +22,8 @@ func newTxListCmd(deps *Deps) *cobra.Command {
 		},
 	}
 	registerFilterFlags(cmd)
-	cmd.Flags().String("after-date", "", "resume after this ISO date (from the previous page)")
-	cmd.Flags().Int64("after-id", 0, "resume after this transaction id (from the previous page)")
+	cmd.Flags().String("after-date", "", "resume after this ISO date (from the previous page; requires --after-id)")
+	cmd.Flags().Int64("after-id", 0, "resume after this transaction id (from the previous page; requires --after-date)")
 	return cmd
 }
 
@@ -59,13 +59,22 @@ func txListRequest(cmd *cobra.Command) (app.ListTxRequest, error) {
 		return app.ListTxRequest{}, err
 	}
 	afterDate, _ := cmd.Flags().GetString("after-date")
-	if afterDate != "" {
-		d, err := domain.ParseDate(afterDate)
-		if err != nil {
-			return app.ListTxRequest{}, err
-		}
-		id, _ := cmd.Flags().GetInt64("after-id")
-		req.After = &app.TxCursor{Date: d, ID: domain.TransactionID(id)}
+	afterID, _ := cmd.Flags().GetInt64("after-id")
+	idSet := cmd.Flags().Changed("after-id")
+	switch {
+	case afterDate == "" && !idSet:
+		return req, nil
+	case afterDate == "" || !idSet:
+		return app.ListTxRequest{}, invalidFilterError("--after-date and --after-id form one cursor and must be given together")
+	case afterID < 1:
+		return app.ListTxRequest{}, invalidFilterError("--after-id must be a transaction id (got %d)", afterID)
+	case req.Sort != "" && req.Sort != domain.TxSortDate:
+		return app.ListTxRequest{}, invalidFilterError("--after-date/--after-id resume a date-sorted list and cannot be combined with --sort %s", req.Sort)
 	}
+	d, err := domain.ParseDate(afterDate)
+	if err != nil {
+		return app.ListTxRequest{}, err
+	}
+	req.After = &app.TxCursor{Date: d, ID: domain.TransactionID(afterID)}
 	return req, nil
 }
