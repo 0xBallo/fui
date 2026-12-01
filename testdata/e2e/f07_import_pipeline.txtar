@@ -11,6 +11,37 @@ stdout 'Applied to 1 transaction'
 exec fui tx show 1 --json
 stdout '"category"'
 
+# S07.B2: a CSV file can target a non-base-currency account (--currency or profile currency).
+exec fui account add 'Conto USD' --currency USD --kind checking
+exec fui import detect usd.csv --save bank_d
+exec fui import usd.csv --connector csv --profile bank_d --account 'Conto USD' --currency USD --dry-run --json
+stdout '"new":2'
+! stdout 'unmapped'
+exec fui config set import.profiles.bank_d.currency USD
+exec fui import usd.csv --connector csv --profile bank_d --account 'Conto USD' --yes --json
+stdout '"transactions":2'
+exec fui account list --json
+stdout '"currency":"USD"'
+! exec fui config set import.profiles.bank_d.currency EURO
+exec fui import usd.csv --connector csv --profile bank_d --account 'Conto USD' --currency EUR --dry-run
+! stdout 'new 2'
+
+# S07.B3: a row with a missing amount is reported as an error, not imported as 0,00.
+exec fui account add 'Conto C' --currency EUR --kind checking
+exec fui import detect short.csv --save bank_c
+exec fui import short.csv --connector csv --profile bank_c --account 'Conto C' --yes --json
+stdout '"transactions":1'
+exec fui import short.csv --connector csv --profile bank_c --account 'Conto C' --dry-run --json
+stdout '"errors":1'
+
+-- usd.csv --
+Date,Description,Amount
+2026-03-01,Coffee,-3.50
+2026-03-02,Salary,100.00
+-- short.csv --
+Date,Description,Amount
+2026-03-01,Coffee,-3.50
+2026-03-05,Short row
 -- hint.fui.jsonl --
 {"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"hint.fui.jsonl"}}
 {"type":"account","ref":"a","name":"Main","currency":"EUR","kind":"checking"}

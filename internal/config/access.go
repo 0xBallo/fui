@@ -115,6 +115,8 @@ func getProfileFormat(p *CSVProfile, field string) (string, bool) {
 		return p.DateFormat, true
 	case "decimal_separator":
 		return p.DecimalSeparator, true
+	case "currency":
+		return p.Currency, true
 	case "skip_rows":
 		return strconv.Itoa(p.SkipRows), true
 	default:
@@ -393,6 +395,12 @@ func setProfileFormat(p *CSVProfile, key, field, value string) (bool, error) {
 		return true, nil
 	case "decimal_separator":
 		p.DecimalSeparator = value
+		return true, nil
+	case "currency":
+		if err := validateCurrency(value); err != nil {
+			return true, err
+		}
+		p.Currency = value
 		return true, nil
 	case "skip_rows":
 		rows, err := strconv.Atoi(value)
