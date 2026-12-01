@@ -144,6 +144,21 @@ func (g *grouper) add(row reportRow, base domain.Money) error {
 	return nil
 }
 
+// addRefund nets base (a positive refund amount in the base currency) against the outflow of the
+// groups of row.
+func (g *grouper) addRefund(row reportRow, base domain.Money) error {
+	neg, err := base.Neg()
+	if err != nil {
+		return err
+	}
+	for _, e := range g.targets(row) {
+		if e.out, err = e.out.Add(neg); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // targets returns the group rows row falls in: one, except for tags.
 func (g *grouper) targets(row reportRow) []*groupAcc {
 	switch g.by {

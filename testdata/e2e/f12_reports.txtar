@@ -1,0 +1,23 @@
+# F12: report filters on the legacy categories report, refunds netted in spending.
+exec fui init --currency EUR --preset expense
+exec fui module enable analytics
+exec fui account add Chk --kind checking --currency EUR --opening-balance 0
+exec fui add -- -68,00 Cena -a Chk -c Dining --date 2026-03-01 --payee Trat
+exec fui add -- -50,00 Spesa -a Chk -c Groceries --date 2026-03-05 --tag spesa
+
+exec fui report run categories --month 2026-03 --category Dining --json
+stdout 'Dining'
+! stdout 'Groceries'
+exec fui report run categories --month 2026-03 --tag spesa --json
+stdout 'Groceries'
+! stdout 'Dining'
+exec fui report run categories --month 2026-03 --payee Trat --json
+stdout 'Dining'
+! stdout 'Groceries'
+
+# refunds net against the category
+exec fui add 45,00 Rimborso -a Chk -c Dining --date 2026-03-10 --kind refund --payee Trat
+exec fui report spending --period 2026-03 --group-by category --json
+stdout '"key":"Dining","id":[0-9]+,"total":{"minor":2300'
+exec fui report run categories --month 2026-03 --json
+stdout '2300'

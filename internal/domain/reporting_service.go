@@ -44,9 +44,10 @@ func SpendingByCategory(period Period, transactions []Transaction, base Currency
 			}
 			return nil, Money{}, err
 		}
-		if !include || converted.Sign() >= 0 {
+		if !include || converted.Sign() == 0 || (converted.Sign() > 0 && transaction.Kind != KindRefund) {
 			continue
 		}
+		// Outflows count as spending; a refund nets against its category.
 		abs, err := converted.Neg()
 		if err != nil {
 			return nil, Money{}, err
