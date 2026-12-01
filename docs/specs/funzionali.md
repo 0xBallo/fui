@@ -348,7 +348,7 @@ Ogni import passa da un connettore: FUI ne include alcuni e permette di aggiunge
 5. Anteprima (CLI e TUI) con righe nuove, duplicate e dubbie, avvisi, categorie, tag e beneficiari che verranno creati, proposte di trasferimento (accettabili con `--accept-transfers`, con una domanda interattiva o con `t` nella TUI), discrepanze dei saldi e record di moduli disattivati.
 6. Conferma e scrittura in un'unica operazione atomica, marcata con un id di lotto.
 
-**Deduplicazione** — una riga è duplicata se coincide l'id esterno oppure l'impronta (conto, data, importo, descrizione normalizzata). Una riga con stesso conto e importo e data entro ±2 giorni viene segnalata come dubbia, non scartata. Il confronto vale anche tra le righe dello stesso file. Una riga che corrisponde a una transazione in sospeso generata da una ricorrenza la conferma, invece di crearne una nuova.
+**Deduplicazione** — una riga è duplicata se coincide l'id esterno oppure l'impronta (conto, data, importo, descrizione normalizzata). Una riga con stesso conto e importo e data entro ±2 giorni viene segnalata come dubbia, non scartata. Tra le righe dello stesso file vale solo l'id esterno: righe con la stessa impronta ma id diversi (o assenti) non sono duplicate, vengono importate tutte e segnalate come dubbie. Una riga che corrisponde a una transazione in sospeso generata da una ricorrenza la conferma, invece di crearne una nuova.
 
 **Annullamento** — `fui import undo <lotto>` rimuove tutte le transazioni di quel lotto, se non ancora riconciliate; l'id di un lotto annullato non viene riassegnato. Il profilo CSV accetta `currency` (e `fui import --currency`) per importare in un conto con valuta diversa da quella base.
 

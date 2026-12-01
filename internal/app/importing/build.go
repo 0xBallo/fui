@@ -105,7 +105,6 @@ type builder struct {
 	existingOps map[string]bool            // security operation keys without cash link
 	seenExt     map[string]bool
 	// Rows classified so far, for dedup inside the stream: fingerprints and dates by amount.
-	streamFP      map[string]bool
 	streamAmounts map[streamKey]map[domain.Date]bool
 	ibans         map[int]string // counterparty IBAN by row index
 	bal           map[string][]balPoint
@@ -120,7 +119,7 @@ func newBuilder(r app.Repos, req PlanRequest, st stream, today domain.Date) *bui
 		payees: map[string]domain.Payee{}, newPayees: map[string]bool{},
 		tags: map[string]domain.Tag{}, newTags: map[string]bool{},
 		secs: map[string]domain.Security{}, existingOps: map[string]bool{},
-		seenExt: map[string]bool{}, streamFP: map[string]bool{}, streamAmounts: map[streamKey]map[domain.Date]bool{}, ibans: map[int]string{}, bal: map[string][]balPoint{}, txIndex: map[string]int{},
+		seenExt: map[string]bool{}, streamAmounts: map[streamKey]map[domain.Date]bool{}, ibans: map[int]string{}, bal: map[string][]balPoint{}, txIndex: map[string]int{},
 	}
 }
 

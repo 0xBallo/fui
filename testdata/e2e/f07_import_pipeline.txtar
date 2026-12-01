@@ -34,12 +34,12 @@ stdout '"transactions":1'
 exec fui import short.csv --connector csv --profile bank_c --account 'Conto C' --dry-run --json
 stdout '"errors":1'
 
-# S06.B1: two records of one file with the same fingerprint (different ids): the second is a duplicate.
+# S06.B1 (revised): two records of one file with the same fingerprint (different ids) are both imported, the second flagged doubtful.
 exec fui init --currency EUR --yes
 exec fui import fp-same.fui.jsonl --create-accounts --dry-run --json
-stdout '"new":1,"duplicate":1'
+stdout '"new":1,"duplicate":0,"doubtful":1'
 exec fui import fp-same.fui.jsonl --create-accounts --yes --json
-stdout '"transactions":1'
+stdout '"transactions":2'
 
 # S06.B2: same account and amount within 2 days is doubtful, inside a file and against the archive.
 exec fui import doubt.fui.jsonl --create-accounts --dry-run --json
