@@ -118,9 +118,12 @@ func newHelpJSONCmd(deps *Deps) *cobra.Command {
 			}
 			target := cmd.Root()
 			if len(args) > 0 {
-				found, _, err := cmd.Root().Find(args)
+				found, rest, err := cmd.Root().Find(args)
 				if err != nil {
 					return newUsageError(fmt.Errorf("find command: %w", err))
+				}
+				if len(rest) > 0 {
+					return newUsageError(fmt.Errorf("unknown help topic %q", rest[0]))
 				}
 				target = found
 			}

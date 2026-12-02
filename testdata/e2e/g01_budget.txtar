@@ -11,7 +11,9 @@ exec fui tag add casa
 exec fui budget set Spesa 400 --month 2026-11 --json
 stdout '"name":"Spesa"'
 stdout '"period":"month"'
-stdout '"carry":true'
+stdout '"carry":false'
+stdout '"amount":0'
+stdout '"2026-11":40000'
 stdout '"warn_at":80'
 stdout '"over_at":100'
 

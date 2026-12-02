@@ -121,7 +121,7 @@ func (m *Model) openOpEditForm(line investing.OpLine) {
 	s := &m.secops
 	s.editing = line
 	s.initial = editValues{
-		date: line.Op.Date.String(), qty: line.Op.Quantity.String(), price: line.Op.UnitPrice.String(),
+		date: line.Op.Date.String(), qty: line.Op.Quantity.Format(m.loc), price: line.Op.UnitPrice.Format(m.loc),
 	}
 	if !line.Op.Fees.IsZero() {
 		s.initial.fees = domain.FormatMachine(line.Op.Fees)
@@ -287,7 +287,7 @@ func (m *Model) setOps(lines []investing.OpLine) {
 		}
 		rows[i] = components.Row{ID: fmt.Sprint(i), Cells: []string{
 			l.Op.Date.Format(m.loc), string(l.Op.Kind), l.Security.Name,
-			l.Op.Quantity.String(), l.Op.UnitPrice.String(), fees,
+			l.Op.Quantity.Format(m.loc), l.Op.UnitPrice.Format(m.loc), fees,
 		}}
 	}
 	s.opsTable.SetRows(rows)

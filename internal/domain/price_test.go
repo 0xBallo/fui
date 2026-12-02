@@ -69,12 +69,10 @@ func TestParsePrice(t *testing.T) {
 		{"1,234.5", eur, 2, LocaleENUS, "1234.50", nil},
 		{"+12", jpy, 0, LocaleENUS, "12", nil},
 		{"-0.5", eur, 4, LocaleENUS, "-0.5000", nil},
-		{"0.125", eur, 2, LocaleENUS, "0.13", nil},
-		{"-0.125", eur, 2, LocaleENUS, "-0.13", nil},
-		{"0.124", eur, 2, LocaleENUS, "0.12", nil},
-		{"0.0000000049", usd, 8, LocaleENUS, "0.00000000", nil},
-		{"0.0000000050", usd, 8, LocaleENUS, "0.00000001", nil},
-		{"0.5", jpy, 0, LocaleENUS, "1", nil},
+		{"0.125", eur, 2, LocaleENUS, "", ErrInvalidAmount},
+		{"-0.125", eur, 2, LocaleENUS, "", ErrInvalidAmount},
+		{"0.0000000049", usd, 8, LocaleENUS, "", ErrInvalidAmount},
+		{"0.5", jpy, 0, LocaleENUS, "", ErrInvalidAmount},
 		{"abc", eur, 2, LocaleENUS, "", ErrInvalidAmount},
 		{"", eur, 2, LocaleENUS, "", ErrInvalidAmount},
 		{"1.2.3", eur, 2, LocaleENUS, "", ErrInvalidAmount},
@@ -82,7 +80,7 @@ func TestParsePrice(t *testing.T) {
 		{"1", eur, 9, LocaleENUS, "", ErrInvalidValue},
 		{"1", eur, 1, LocaleENUS, "", ErrInvalidValue},
 		{"1", eur, 2, Locale("xx"), "", ErrInvalidValue},
-		{"99999999999", usd, 8, LocaleENUS, "", ErrOverflow},
+		{"99999999999", usd, 8, LocaleENUS, "", ErrInvalidAmount},
 	}
 	for _, tc := range tests {
 		p, err := ParsePrice(tc.in, tc.c, tc.scale, tc.loc)

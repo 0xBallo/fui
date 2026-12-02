@@ -93,7 +93,7 @@ func TestReportingSourceAdditionalBranches(t *testing.T) {
 		if txErr != nil {
 			return txErr
 		}
-		usdRate, _ := domain.NewRate(900_000_000)   // 1 USD = 0.9 EUR
+		usdRate, _ := domain.NewRate(1_250_000_000) // 1 EUR = 1.25 USD
 		gbpRate, _ := domain.NewRate(1_200_000_000) // 1 GBP = 1.2 EUR
 		fxUSD, _ := domain.NewFXRate(usd, d, usdRate)
 		fxGBP, _ := domain.NewFXRate(gbp, d, gbpRate)
@@ -141,8 +141,8 @@ func TestReportingSourceAdditionalBranches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FX USD->EUR: %v", err)
 	}
-	if fromOnly.Scaled() != 900_000_000 {
-		t.Fatalf("rate USD->EUR = %d, want 900000000", fromOnly.Scaled())
+	if fromOnly.Scaled() != 800_000_000 {
+		t.Fatalf("rate USD->EUR = %d, want 800000000", fromOnly.Scaled())
 	}
 
 	same, err := store.FXRateOnOrBefore(context.Background(), eur, eur, d)

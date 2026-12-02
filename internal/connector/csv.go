@@ -329,11 +329,17 @@ func blank(row []string) bool {
 // amount reads the signed amount in minor units: the amount column, or credit minus debit.
 func (c *csvConv) amount(row []string) (int64, error) {
 	if c.cols.amount >= 0 {
+		if cell(row, c.cols.amount) == "" {
+			return 0, errors.New("missing amount")
+		}
 		m, err := c.money(cell(row, c.cols.amount))
 		if err != nil {
 			return 0, err
 		}
 		return m, nil
+	}
+	if cell(row, c.cols.debit) == "" && cell(row, c.cols.credit) == "" {
+		return 0, errors.New("missing amount: debit and credit are both empty")
 	}
 	debit, err := c.money(cell(row, c.cols.debit))
 	if err != nil {

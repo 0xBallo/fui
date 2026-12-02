@@ -1,0 +1,171 @@
+# F07: import pipeline fixes.
+
+# S09.B3: the source category hint is stored, so rules with hint conditions work after the import.
+exec fui init --currency EUR --preset expense --yes
+exec fui import hint.fui.jsonl --create-accounts --yes
+exec fui rule add fuel --hint-contains Carburant --category Transport
+exec fui rule test --tx 1
+stdout 'fuel'
+exec fui rule apply --uncategorized --yes
+stdout 'Applied to 1 transaction'
+exec fui tx show 1 --json
+stdout '"category"'
+
+# S07.B2: a CSV file can target a non-base-currency account (--currency or profile currency).
+exec fui account add 'Conto USD' --currency USD --kind checking
+exec fui import detect usd.csv --save bank_d
+exec fui import usd.csv --connector csv --profile bank_d --account 'Conto USD' --currency USD --dry-run --json
+stdout '"new":2'
+! stdout 'unmapped'
+exec fui config set import.profiles.bank_d.currency USD
+exec fui import usd.csv --connector csv --profile bank_d --account 'Conto USD' --yes --json
+stdout '"transactions":2'
+exec fui account list --json
+stdout '"currency":"USD"'
+! exec fui config set import.profiles.bank_d.currency EURO
+exec fui import usd.csv --connector csv --profile bank_d --account 'Conto USD' --currency EUR --dry-run
+! stdout 'new 2'
+
+# S07.B3: a row with a missing amount is reported as an error, not imported as 0,00.
+exec fui account add 'Conto C' --currency EUR --kind checking
+exec fui import detect short.csv --save bank_c
+exec fui import short.csv --connector csv --profile bank_c --account 'Conto C' --yes --json
+stdout '"transactions":1'
+exec fui import short.csv --connector csv --profile bank_c --account 'Conto C' --dry-run --json
+stdout '"errors":1'
+
+# S06.B1 (revised): two records of one file with the same fingerprint (different ids) are both imported, the second flagged doubtful.
+exec fui init --currency EUR --yes
+exec fui import fp-same.fui.jsonl --create-accounts --dry-run --json
+stdout '"new":1,"duplicate":0,"doubtful":1'
+exec fui import fp-same.fui.jsonl --create-accounts --yes --json
+stdout '"transactions":2'
+
+# S06.B2: same account and amount within 2 days is doubtful, inside a file and against the archive.
+exec fui import doubt.fui.jsonl --create-accounts --dry-run --json
+stdout '"new":1,"duplicate":0,"doubtful":1'
+exec fui import doubt.fui.jsonl --create-accounts --yes
+exec fui import doubt2.fui.jsonl --dry-run --json
+stdout '"doubtful":1'
+
+# S08.B6: the IBAN of an account and the counterparty IBAN of a movement are stored, so a later
+# import pairs the legs by IBAN.
+exec fui import wid.fui.jsonl --create-accounts --yes
+exec fui account list --json
+stdout '"iban":"IT60X0542811101000000123456"'
+exec fui import fin.fui.jsonl --create-accounts --dry-run --json
+stdout '"transfers":\[\{'
+stdout 'counterparty_iban'
+
+# S08.B9: a pending row is not in the bank's statement balance: no spurious mismatch.
+exec fui import rev1.fui.jsonl --create-accounts --yes
+exec fui import rev2.fui.jsonl --dry-run --json
+! stdout 'balance_mismatches'
+
+# S05.B6: the apply reports the rows it left out (here a tag name with a space).
+exec fui import badtag.fui.jsonl --create-accounts --yes
+stdout 'error: line 3: .*row skipped'
+exec fui import badtag2.fui.jsonl --create-accounts --yes --json
+stdout '"errors":\[\{"line":3'
+
+# S07.B4: an id-like Reference column is proposed as the external id.
+exec fui import detect ref.csv --json
+stdout '"external_id_column":"Reference"'
+
+# S07.B8: detect refuses what is not a bank statement and invalid profile names.
+! exec fui import detect gen.py
+stderr 'does not look like a CSV bank statement'
+! exec fui import detect ref.csv --save bad/name
+stderr 'invalid profile name'
+! exec fui import detect ref.csv --save 'a.b'
+
+# S07.B5: batch ids are not reused after an undo.
+exec fui import extra.fui.jsonl --create-accounts --yes --json
+stdout '"batch_id":'
+exec fui import undo 9 --yes
+exec fui import extra2.fui.jsonl --create-accounts --yes --json
+! stdout '"batch_id":9,'
+stdout '"batch_id":10,'
+
+-- extra.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"extra.fui.jsonl"}}
+{"type":"account","ref":"ex","name":"Ex","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"ex","id":"e1","date":"2026-02-01","amount":-100,"currency":"EUR","description":"One","status":"booked"}
+{"type":"end","transactions":1,"errors":0}
+-- extra2.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"extra2.fui.jsonl"}}
+{"type":"account","ref":"ex","name":"Ex","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"ex","id":"e2","date":"2026-03-01","amount":-200,"currency":"EUR","description":"Two","status":"booked"}
+{"type":"end","transactions":1,"errors":0}
+-- ref.csv --
+Date,Description,Amount,Reference
+2026-03-01,Coffee,-3.50,R-1001
+2026-03-02,Salary,100.00,R-1002
+2026-03-03,Rent,-50.00,R-1003
+-- gen.py --
+import random
+def gen(n):
+    for i in range(n):
+        print(random.random(), "x")
+-- wid.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"wid.fui.jsonl"}}
+{"type":"account","ref":"wid","name":"Wid","currency":"EUR","kind":"checking","iban":"IT60X0542811101000000123456"}
+{"type":"transaction","account":"wid","id":"w1","date":"2026-09-14","amount":-40000,"currency":"EUR","description":"Giroconto","status":"booked","kind":"transfer","counterparty_iban":"DE89370400440532013000"}
+{"type":"end","transactions":1,"errors":0}
+-- fin.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"fin.fui.jsonl"}}
+{"type":"account","ref":"fin","name":"Fin","currency":"EUR","kind":"checking","iban":"DE89370400440532013000"}
+{"type":"transaction","account":"fin","id":"f1","date":"2026-09-15","amount":40000,"currency":"EUR","description":"Giroconto","status":"booked","kind":"transfer","counterparty_iban":"IT60X0542811101000000123456"}
+{"type":"end","transactions":1,"errors":0}
+-- rev1.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"rev","version":"1","source":{"file":"rev1.fui.jsonl"}}
+{"type":"account","ref":"rev","name":"Rev","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"rev","id":"r1","date":"2026-09-01","amount":-1000,"currency":"EUR","description":"Booked","status":"booked"}
+{"type":"end","transactions":1,"errors":0}
+-- rev2.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"rev","version":"1","source":{"file":"rev2.fui.jsonl"}}
+{"type":"account","ref":"rev","name":"Rev","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"rev","id":"r2","date":"2026-09-10","amount":-500,"currency":"EUR","description":"Uber","status":"pending"}
+{"type":"balance","account":"rev","date":"2026-09-30","amount":-1000}
+{"type":"end","transactions":1,"errors":0}
+-- badtag.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"badtag.fui.jsonl"}}
+{"type":"account","ref":"bt","name":"Bt","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"bt","id":"b1","date":"2026-09-01","amount":-1890,"currency":"EUR","description":"Carrefour","status":"booked","tags":["da rivedere"]}
+{"type":"transaction","account":"bt","id":"b2","date":"2026-09-02","amount":-100,"currency":"EUR","description":"Ok","status":"booked"}
+{"type":"end","transactions":2,"errors":0}
+-- badtag2.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"badtag2.fui.jsonl"}}
+{"type":"account","ref":"bt","name":"Bt","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"bt","id":"b3","date":"2026-09-05","amount":-1890,"currency":"EUR","description":"Carrefour 2","status":"booked","tags":["da rivedere"]}
+{"type":"end","transactions":1,"errors":0}
+-- fp-same.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"fp-same.fui.jsonl"}}
+{"type":"account","ref":"fp","name":"Fp","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"fp","id":"a1","date":"2026-04-10","amount":-500,"currency":"EUR","description":"PUB  obrien","status":"booked"}
+{"type":"transaction","account":"fp","id":"a2","date":"2026-04-10","amount":-500,"currency":"EUR","description":"Pub obrien","status":"booked"}
+{"type":"end","transactions":2,"errors":0}
+-- doubt.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"doubt.fui.jsonl"}}
+{"type":"account","ref":"dd","name":"Dd","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"dd","id":"c1","date":"2026-04-11","amount":-4242,"currency":"EUR","description":"Alpha","status":"booked"}
+{"type":"transaction","account":"dd","id":"c2","date":"2026-04-12","amount":-4242,"currency":"EUR","description":"Beta","status":"booked"}
+{"type":"end","transactions":2,"errors":0}
+-- doubt2.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"doubt2.fui.jsonl"}}
+{"type":"account","ref":"dd","name":"Dd","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"dd","id":"c3","date":"2026-04-13","amount":-4242,"currency":"EUR","description":"Gamma","status":"booked"}
+{"type":"end","transactions":1,"errors":0}
+-- usd.csv --
+Date,Description,Amount
+2026-03-01,Coffee,-3.50
+2026-03-02,Salary,100.00
+-- short.csv --
+Date,Description,Amount
+2026-03-01,Coffee,-3.50
+2026-03-05,Short row
+-- hint.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"hint.fui.jsonl"}}
+{"type":"account","ref":"a","name":"Main","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"a","id":"h1","date":"2026-10-03","amount":-1200,"currency":"EUR","description":"Pump","status":"booked","category_hint":"Carburanti"}
+{"type":"end","transactions":1,"errors":0}

@@ -101,7 +101,10 @@ func (s reportingSource) FXRateOnOrBefore(ctx context.Context, from, _ domain.Cu
 	var out domain.Rate
 	err := s.store.Read(ctx, func(r app.Repos) error {
 		fx, err := r.FXRates().OnOrBefore(ctx, from, date)
-		out = fx.Rate
+		if err == nil {
+			// stored rates are units of from per base unit; the source returns from→base.
+			out, err = domain.NewRate(domain.RateScale * domain.RateScale / fx.Rate.Scaled())
+		}
 		return err
 	})
 	return out, err

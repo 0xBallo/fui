@@ -107,7 +107,7 @@ func newSecurityPriceCmd(deps *Deps, svc *investing.Service) *cobra.Command {
 		Use:     "price SECURITY PRICE",
 		Short:   "Set a manual price for a security",
 		Args:    exactArgs(2),
-		Example: "  fui security price VWCE 127.35 --date 2026-03-01\n  fui security price BTC 95000 --json",
+		Example: "  fui security price VWCE 127,35 --date 2026-03-01\n  fui security price BTC 95000 --json",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runSecurityPrice(cmd, deps, svc, args[0], args[1])
 		},

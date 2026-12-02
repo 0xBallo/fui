@@ -1,0 +1,38 @@
+# F13: restore of a missing file, backup --dry-run, export --all rows, undo after non-journaled writes.
+exec fui init --preset expense --currency EUR
+exec fui account add Checking --kind checking --currency EUR --opening-balance 1000
+exec fui add -- -12,50 'Amazon order' -c Groceries -a Checking --date 2026-01-10
+exec fui add -- -3 Coffee -a Checking --date 2026-01-11
+
+# restore of a path that does not exist is an input error and leaves no file behind
+! exec fui restore nope/missing.db --yes
+stderr 'not found'
+! exists nope/missing.db
+exec fui account list
+stdout 'Checking'
+
+# backup --dry-run plans only
+exec fui backup --dry-run
+stdout 'backup'
+exec fui backup --dry-run --json
+! exists $XDG_DATA_HOME/fui/backups/fui-20260115-000000-manual.db
+exec fui backup --json
+stdout 'manual\.db'
+exists $XDG_DATA_HOME/fui/backups/fui-20260115-000000-manual.db
+
+# export --all writes every transaction in the per-entity files
+exec fui export --all --format csv --output rp
+grep 'Amazon order' rp/transactions.csv
+grep 'Coffee' rp/transactions.csv
+exec fui export --all --output rpj
+exists rpj/dump.json
+grep 'Amazon order' rpj/transactions.json
+
+# undo does not skip over a later non-journaled write
+exec fui tx edit 1 --description 'Amazon renamed'
+exec fui module enable investments
+exec fui security add BTP2030 --kind bond --ticker BTP2030 --currency EUR --yes
+! exec fui undo --dry-run
+stderr 'not undoable'
+exec fui tx show 1
+stdout 'Amazon renamed'

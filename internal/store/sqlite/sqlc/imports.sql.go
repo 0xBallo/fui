@@ -122,8 +122,14 @@ func (q *Queries) ImportBatchBySHA256(ctx context.Context, sourceSha256 string) 
 }
 
 const insertImportBatch = `-- name: InsertImportBatch :one
-INSERT INTO import_batches (connector, source, source_sha256, imported_at)
-VALUES (?1, ?2, ?3, ?4)
+INSERT INTO import_batches (id, connector, source, source_sha256, imported_at)
+VALUES (
+    max(
+        (SELECT COALESCE(max(b.id), 0) FROM import_batches AS b),
+        (SELECT COALESCE(max(f.last_id), 0) FROM import_batch_floor AS f)
+    ) + 1,
+    ?1, ?2, ?3, ?4
+)
 RETURNING id, connector, source, source_sha256, imported_at, created_at, updated_at
 `
 
@@ -189,6 +195,17 @@ func (q *Queries) ListImportBatches(ctx context.Context) ([]ImportBatch, error) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const raiseImportBatchFloor = `-- name: RaiseImportBatchFloor :exec
+INSERT INTO import_batch_floor (id, last_id)
+VALUES (1, ?1)
+ON CONFLICT (id) DO UPDATE SET last_id = max(last_id, excluded.last_id)
+`
+
+func (q *Queries) RaiseImportBatchFloor(ctx context.Context, lastID int64) error {
+	_, err := q.db.ExecContext(ctx, raiseImportBatchFloor, lastID)
+	return err
 }
 
 const upsertConnectorAccountRef = `-- name: UpsertConnectorAccountRef :exec

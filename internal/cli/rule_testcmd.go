@@ -76,10 +76,16 @@ func ruleTestRequest(cmd *cobra.Command, deps *Deps, args []string) (rules.TestR
 	if amount == "" {
 		return req, nil
 	}
+	// Without an account the amount is read in the base currency, as the rule conditions do.
+	var (
+		cur domain.Currency
+		err error
+	)
 	if account == "" {
-		return rules.TestRequest{}, missingFieldError("account")
+		cur, err = deps.BaseCurrency()
+	} else {
+		cur, err = currencyOfAccount(cmd.Context(), deps, account)
 	}
-	cur, err := currencyOfAccount(cmd.Context(), deps, account)
 	if err != nil {
 		return rules.TestRequest{}, err
 	}

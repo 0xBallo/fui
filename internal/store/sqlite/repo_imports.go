@@ -68,6 +68,9 @@ func (r importRepo) DeleteBatch(ctx context.Context, id domain.ImportBatchID) er
 	if err := r.repos.writable(); err != nil {
 		return err
 	}
+	if err := r.repos.queries.RaiseImportBatchFloor(ctx, int64(id)); err != nil {
+		return mapSQLError(err)
+	}
 	changed, err := r.repos.queries.DeleteImportBatch(ctx, int64(id))
 	if err != nil {
 		return mapSQLError(err)

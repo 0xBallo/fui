@@ -108,11 +108,12 @@ func (t transactions) List(_ context.Context, f domain.TxFilter, after *app.TxCu
 			out = append(out, tx)
 		}
 	}
+	name := func(tx domain.Transaction) string { return t.st.Payees[tx.PayeeID].Name }
 	slices.SortFunc(out, func(a, b domain.Transaction) int {
 		switch {
-		case f.Less(a, b, "", ""):
+		case f.Less(a, b, name(a), name(b)):
 			return -1
-		case f.Less(b, a, "", ""):
+		case f.Less(b, a, name(b), name(a)):
 			return 1
 		}
 		return 0

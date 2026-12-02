@@ -309,7 +309,7 @@ func (s *Service) applyOpEdits(op domain.SecurityOp, sec domain.Security, req Ed
 		}
 	}
 	if req.Quantity != nil {
-		if op.Quantity, err = domain.ParseQuantity(*req.Quantity, sec.QuantityScale); err != nil {
+		if op.Quantity, err = domain.ParseQuantityLocale(*req.Quantity, sec.QuantityScale, s.cfg.Locale); err != nil {
 			return domain.SecurityOp{}, fmt.Errorf("quantity: %w", err)
 		}
 	}

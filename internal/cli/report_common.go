@@ -65,6 +65,10 @@ func reportGroupFlags(cmd *cobra.Command) {
 	cmd.Flags().String("granularity", "", "series bucket: day, week, month or year")
 }
 
+// granularityReportKinds are the ad hoc reports that are a series over time, the only ones
+// --granularity applies to.
+var granularityReportKinds = map[string]bool{"balance": true, "networth": true, "cash-flow": true}
+
 // reportGrouping reads --group-by and --granularity. For cash-flow a granularity doubles as the
 // period grouping, as the report is grouped by period by default.
 func reportGrouping(cmd *cobra.Command, kind string) (domain.ReportGroup, domain.Granularity, error) {
@@ -81,6 +85,13 @@ func reportGrouping(cmd *cobra.Command, kind string) (domain.ReportGroup, domain
 	if granText != "" {
 		if gran, err = domain.ParseGranularity(granText); err != nil {
 			return "", "", err
+		}
+	}
+	if gran != "" && !granularityReportKinds[kind] {
+		return "", "", &domain.Error{
+			Code:    domain.CodeInvalidValue,
+			Message: fmt.Sprintf("--granularity does not apply to the %s report (only balance, networth and cash-flow)", kind),
+			Details: map[string]any{"field": "granularity", "value": granText},
 		}
 	}
 	if kind == "cash-flow" && group == "" && gran != "" {

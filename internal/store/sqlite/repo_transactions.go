@@ -176,6 +176,8 @@ func toInsertTransactionParams(t domain.Transaction, payeeName string) gen.Inser
 		OriginalAmountMinor: original.minor,
 		OriginalCurrency:    original.currency,
 		Raw:                 toNullString(t.Raw),
+		CategoryHint:        toNullString(t.CategoryHint),
+		CounterpartyIban:    toNullString(t.CounterpartyIBAN),
 		SearchText:          textnorm.SearchText(t.Description, payeeName, t.Notes),
 	}
 }
@@ -205,6 +207,8 @@ func toUpdateTransactionParams(t domain.Transaction, searchText string) gen.Upda
 		OriginalAmountMinor: params.OriginalAmountMinor,
 		OriginalCurrency:    params.OriginalCurrency,
 		Raw:                 params.Raw,
+		CategoryHint:        params.CategoryHint,
+		CounterpartyIban:    params.CounterpartyIban,
 		SearchText:          searchText,
 	}
 }

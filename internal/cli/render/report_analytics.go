@@ -14,41 +14,109 @@ import (
 
 const chartWidth = 32
 
-// WriteForecast renders the forecast total series.
+// WriteForecast renders the forecast: one column per account, the total, and an ALERT column
+// that marks the first day an account (or the total) falls below zero or the minimum balance.
 func WriteForecast(
 	w io.Writer, f Format, loc domain.Locale, color bool, out reporting.ForecastResult, chart bool,
 ) error {
 	if f == JSON {
 		return WriteJSON(w, out)
 	}
-	if f == CSV {
-		rows := Rows{Header: []string{"DATE", "TOTAL"}, MoneyCols: []int{1}}
-		for _, point := range out.Total {
-			m, err := moneyFromAmount(point.Amount)
-			if err != nil {
-				return err
-			}
-			rows.Body = append(rows.Body, []string{point.Date, FormatMoneyMachine(m)})
+	format := func(a reporting.Amount) (string, error) {
+		m, err := moneyFromAmount(a)
+		if err != nil {
+			return "", err
 		}
-		return WriteCSV(w, rows)
+		if f == CSV {
+			return FormatMoneyMachine(m), nil
+		}
+		return FormatMoney(m, loc), nil
 	}
-	rows := Rows{Header: []string{"DATE", "TOTAL"}, MoneyCols: []int{1}}
-	if chart {
-		rows.Header = []string{"DATE", "TOTAL", "CHART"}
-	}
+	showChart := chart && f != CSV
+	rows := forecastHeader(out, showChart)
+	byAccount := forecastSeriesByDate(out)
 	bars := barsFromPoints(out.Total)
 	for i, point := range out.Total {
-		m, err := moneyFromAmount(point.Amount)
+		row := []string{point.Date}
+		for _, series := range byAccount {
+			cell := ""
+			if a, ok := series[point.Date]; ok {
+				var err error
+				if cell, err = format(a); err != nil {
+					return err
+				}
+			}
+			row = append(row, cell)
+		}
+		total, err := format(point.Amount)
 		if err != nil {
 			return err
 		}
-		row := []string{point.Date, FormatMoney(m, loc)}
-		if chart {
+		row = append(row, total)
+		if showChart {
 			row = append(row, bars[i])
 		}
-		rows.Body = append(rows.Body, row)
+		rows.Body = append(rows.Body, append(row, ""))
+	}
+	markForecastAlerts(rows.Body, out)
+	if f == CSV {
+		return WriteCSV(w, rows)
 	}
 	return WriteTable(w, rows, color)
+}
+
+// forecastHeader builds the table header: date, one column per account, total, chart, alert.
+func forecastHeader(out reporting.ForecastResult, chart bool) Rows {
+	header := []string{"DATE"}
+	moneyCols := []int{}
+	for _, acct := range out.Accounts {
+		header = append(header, acct.Account)
+		moneyCols = append(moneyCols, len(header)-1)
+	}
+	header = append(header, "TOTAL")
+	moneyCols = append(moneyCols, len(header)-1)
+	if chart {
+		header = append(header, "CHART")
+	}
+	return Rows{Header: append(header, "ALERT"), MoneyCols: moneyCols}
+}
+
+// forecastSeriesByDate indexes the series of every account by date.
+func forecastSeriesByDate(out reporting.ForecastResult) []map[string]reporting.Amount {
+	byAccount := make([]map[string]reporting.Amount, len(out.Accounts))
+	for i, acct := range out.Accounts {
+		byAccount[i] = make(map[string]reporting.Amount, len(acct.Series))
+		for _, point := range acct.Series {
+			byAccount[i][point.Date] = point.Amount
+		}
+	}
+	return byAccount
+}
+
+// markForecastAlerts writes the first-below-zero / first-below-minimum notes of the total and of
+// each account in the ALERT cell (the last one) of the first row dated on or after the day.
+func markForecastAlerts(body [][]string, out reporting.ForecastResult) {
+	mark := func(day, note string) {
+		if day == "" {
+			return
+		}
+		for _, row := range body {
+			if row[0] >= day {
+				last := len(row) - 1
+				if row[last] != "" {
+					row[last] += "; "
+				}
+				row[last] += note
+				return
+			}
+		}
+	}
+	mark(out.FirstBelowZero, "total below zero")
+	mark(out.FirstBelowMin, "total below minimum")
+	for _, acct := range out.Accounts {
+		mark(acct.FirstBelowZero, acct.Account+" below zero")
+		mark(acct.FirstBelowMin, acct.Account+" below minimum")
+	}
 }
 
 // WriteSeriesReport renders a date/amount analytics series.
@@ -325,6 +393,13 @@ func WriteSavedReportResult(
 	w io.Writer, f Format, loc domain.Locale, color bool, out reporting.SavedResult, chart bool,
 ) error {
 	if f == JSON {
+		// The v1 category and cash-flow results carry domain types: encode their DTO, not the raw struct.
+		switch d := out.Data.(type) {
+		case reporting.SpendingResult:
+			out.Data = spendingDTO(d)
+		case reporting.CashFlowResult:
+			out.Data = cashFlowDTO(d)
+		}
 		return WriteJSON(w, out)
 	}
 	return writeResultData(w, f, loc, color, chart, out.Data)

@@ -249,6 +249,20 @@ func (i *Insights) detect(ctx context.Context, mode coverMode) ([]found, []strin
 	if err != nil {
 		return nil, nil, err
 	}
+	// Trends compare the last complete month: a month that has just begun would read as a drop in
+	// every category. Anomalies also look at it, so an outlier of last month is not lost on the 1st.
+	before, err := cur.From().AddDays(-1)
+	if err != nil {
+		return nil, nil, err
+	}
+	last, err := domain.MonthPeriod(before, i.a.cfg.MonthStartDay)
+	if err != nil {
+		return nil, nil, err
+	}
+	recent, err := domain.NewPeriod(last.From(), cur.To())
+	if err != nil {
+		return nil, nil, err
+	}
 	ld, err := i.load(ctx, today)
 	if err != nil {
 		return nil, nil, err
@@ -260,9 +274,9 @@ func (i *Insights) detect(ctx context.Context, mode coverMode) ([]found, []strin
 	}
 	var ins []domain.Insight
 	for _, run := range []func() ([]domain.Insight, error){
-		func() ([]domain.Insight, error) { return domain.DetectAnomalies(i.cfg, cur, txs) },
+		func() ([]domain.Insight, error) { return domain.DetectAnomalies(i.cfg, recent, txs) },
 		func() ([]domain.Insight, error) { return domain.DetectSubscriptions(i.cfg, txs, known) },
-		func() ([]domain.Insight, error) { return domain.DetectTrends(i.cfg, cur, txs) },
+		func() ([]domain.Insight, error) { return domain.DetectTrends(i.cfg, last, txs) },
 	} {
 		got, err := run()
 		if err != nil {
@@ -322,7 +336,7 @@ func txSubject(tx domain.Transaction) string {
 
 // bookedSplit lists booked and reconciled transactions matching spec, one row per split.
 func bookedSplit(ctx context.Context, r app.Repos, spec domain.TxFilterSpec) ([]domain.Transaction, error) {
-	spec.Statuses = []domain.TxStatus{domain.StatusBooked, domain.StatusReconciled}
+	spec.Statuses = settledStatuses
 	f, err := domain.NewTxFilter(spec)
 	if err != nil {
 		return nil, err

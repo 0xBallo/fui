@@ -24,6 +24,7 @@ func TestRenderCoversRequiredSections(t *testing.T) {
 	for _, want := range []string{
 		"## Command reference",
 		"## JSON output format",
+		"## Number format",
 		"## Typical flows",
 		"## Safety rules",
 		"fui module list --json",
@@ -42,6 +43,9 @@ func TestRenderCoversRequiredSections(t *testing.T) {
 		"fui restore FILE --yes",
 		"fui reset [--keep-settings]",
 		"fui undo",
+		"--uncategorized --json",
+		"--tick 1,2,3",
+		"fui security add BTP2030",
 		"Preview before writing",
 		"Confirm, then `--yes`",
 		"Never delete, reset, or restore without an explicit request",

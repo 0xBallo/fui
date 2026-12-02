@@ -193,3 +193,22 @@ func TestConcurrentWithTxAcrossStoresReadThenWrite(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenRelativePath(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	store, err := Open(context.Background(), Options{
+		Path:       filepath.Join(".sub", "rel.db"),
+		BackupDir:  filepath.Join(root, "backups"),
+		BackupKeep: 5,
+	})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".sub", "rel.db")); err != nil {
+		t.Fatalf("Stat: %v", err)
+	}
+}

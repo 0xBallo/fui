@@ -16,9 +16,12 @@ stdout 'Ticked transactions: 2'
 exec fui reconcile Checking --balance 970,00 --date 2026-01-10 --json --dry-run
 stdout '"ticked":1'
 
-# Ticking the rest reaches zero: closing needs --yes.
-! exec fui reconcile Checking --balance 970,00 --date 2026-01-10 --tick 2
-stderr 'requires --yes'
+# Ticking the rest reaches zero: the tick is saved and closing needs --yes.
+exec fui reconcile Checking --balance 970,00 --date 2026-01-10 --tick 2
+stdout 'Ticks saved'
+! stdout 'Reconciliation closed'
+exec fui reconcile Checking --balance 970,00 --date 2026-01-10
+stdout 'Ticked transactions: 2'
 exec fui reconcile Checking --balance 970,00 --date 2026-01-10 --tick 2 --yes
 stdout 'Reconciliation closed'
 

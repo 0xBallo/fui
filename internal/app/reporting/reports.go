@@ -101,7 +101,7 @@ func (a *Analytics) series(p domain.Period, gran domain.Granularity, at func(dom
 	if gran == "" {
 		gran = domain.GranMonth
 	}
-	ends, err := gran.BucketEnds(p, a.cfg.MonthStartDay)
+	ends, err := gran.BucketEndsWeekStart(p, a.cfg.MonthStartDay, a.weekStart())
 	if err != nil {
 		return SeriesResult{}, err
 	}
@@ -349,7 +349,7 @@ func (a *Analytics) TopPayees(ctx context.Context, req ReportRequest) (PayeesRes
 	err = a.store.Read(ctx, func(r app.Repos) error {
 		txs, err := a.reportRows(ctx, r, req, p, rowOptions{
 			excludeKinds:    append([]domain.TxKind{domain.KindExchange}, transferKinds...),
-			defaultStatuses: []domain.TxStatus{domain.StatusBooked, domain.StatusReconciled},
+			defaultStatuses: settledStatuses,
 		})
 		if err != nil {
 			return err

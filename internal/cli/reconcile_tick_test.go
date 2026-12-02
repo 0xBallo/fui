@@ -1,12 +1,10 @@
 package cli
 
 import (
-	"errors"
 	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/config"
 	"github.com/0xballo/fui/internal/domain"
 )
@@ -44,10 +42,11 @@ func TestReconcileTickFlow(t *testing.T) {
 	}
 
 	// Ticks persist across runs; ticking the rest reaches zero and a close needs --yes.
-	err := run("--tick", id(two))
-	var derr *domain.Error
-	if !errors.As(err, &derr) || derr.Code != app.CodeConfirmationRequired {
-		t.Fatalf("closing tick without --yes err = %v, want confirmation_required", err)
+	if err := run("--tick", id(two)); err != nil {
+		t.Fatalf("closing tick without --yes: %v", err)
+	}
+	if err := run("--tick", id(one)+","+id(two), "--yes", "--dry-run"); err != nil {
+		t.Fatalf("dry-run close: %v", err)
 	}
 	if err := run("--tick", id(one)+","+id(two), "--yes"); err != nil {
 		t.Fatalf("closing tick: %v", err)
@@ -80,10 +79,13 @@ func TestReconcileUntickAndTable(t *testing.T) {
 		}
 	}
 
-	if err := run("--tick", id); err == nil {
-		t.Fatal("zero-difference tick without --yes should require confirmation")
+	// A zero-difference tick without --yes stores the tick and does not close.
+	if err := run("--tick", id); err != nil {
+		t.Fatalf("zero-difference tick without --yes: %v", err)
 	}
-	// Nothing was stored (the close was refused), so store a partial state with another balance.
+	if err := run("--untick", id); err != nil {
+		t.Fatalf("untick: %v", err)
+	}
 	if err := h.run(newReconcileCmd(h.deps), "reconcile", "A", "--balance", "-5", "--date", "2026-10-10", "--tick", id); err != nil {
 		t.Fatalf("partial tick: %v", err)
 	}

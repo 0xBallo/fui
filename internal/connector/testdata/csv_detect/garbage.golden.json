@@ -11,7 +11,8 @@
     "DateFormat": "",
     "DecimalSeparator": ".",
     "SkipRows": 0,
-    "TargetAccount": ""
+    "TargetAccount": "",
+    "Currency": ""
   },
   "delimiter": 44,
   "date_format": "",

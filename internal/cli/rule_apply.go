@@ -50,6 +50,6 @@ func runRuleApply(cmd *cobra.Command, deps *Deps) error {
 		if err := deps.Rules.ApplyApply(ctx, plan); err != nil {
 			return err
 		}
-		return render.WriteRuleApplyPlan(deps.Stdout, rt.format, plan)
+		return render.WriteRuleApplyResult(deps.Stdout, rt.format, plan)
 	})
 }

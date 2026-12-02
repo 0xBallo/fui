@@ -96,7 +96,7 @@ func TestRunInvestmentCurrentPositionsConvertsFX(t *testing.T) {
 	mustFX(t, e.store, domain.FXRate{
 		Currency: usd(t),
 		Date:     date(t, 2026, 1, 15),
-		Rate:     rate(t, 900_000_000),
+		Rate:     rate(t, 1_500_000_000),
 	})
 	got, err := e.svc.Run(context.Background(), e.enabled, RunRequest{Kind: KindInvestment, Investment: &InvestmentParams{
 		InitialCurrentPositions: true, Years: 1, Compounding: "annual", Rates: Rates{},
@@ -104,8 +104,8 @@ func TestRunInvestmentCurrentPositionsConvertsFX(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if got.Investment.Base.Nominal != 135_00 {
-		t.Fatalf("nominal = %d, want 13500", got.Investment.Base.Nominal)
+	if got.Investment.Base.Nominal != 100_00 {
+		t.Fatalf("nominal = %d, want 10000", got.Investment.Base.Nominal)
 	}
 }
 

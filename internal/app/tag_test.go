@@ -131,6 +131,15 @@ func TestRemoveTag(t *testing.T) {
 	}
 }
 
+func TestRemoveTagIsExact(t *testing.T) {
+	e := newEnv(t)
+	e.tag(t, "vacanze-2026")
+	_, err := e.svc.PlanRemoveTag(t.Context(), app.RemoveTagRequest{Tag: "vacanze"})
+	wantCode(t, err, domain.ErrNotFound)
+	_, err = e.svc.PlanRemoveTag(t.Context(), app.RemoveTagRequest{Tag: "VACANZE-2026"})
+	wantNoErr(t, err)
+}
+
 func TestMergeTag(t *testing.T) {
 	e, tx1, tx2 := tagEnv(t)
 	ctx := t.Context()

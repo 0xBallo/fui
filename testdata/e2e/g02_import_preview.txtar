@@ -40,8 +40,8 @@ exec fui tx show 3 --json
 stdout '"original":\{"amount":-1400,"currency":"USD"\}'
 stdout '"raw":"\{.*memo'
 
-# The batch with a security operation can be undone.
-exec fui import undo 1 --yes --json
+# The batch with a security operation can be undone (batch ids are not reused: it is the second).
+exec fui import undo 2 --yes --json
 stdout '"removed_transactions"'
 
 -- s.fui.jsonl --

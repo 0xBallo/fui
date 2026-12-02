@@ -36,9 +36,6 @@ type CompareReport struct {
 
 // ComparePeriods compares the spending of two periods in the base currency.
 func (a *Analytics) ComparePeriods(ctx context.Context, req CompareRequest) (CompareReport, error) {
-	if err := a.gate(); err != nil {
-		return CompareReport{}, err
-	}
 	if req.A == "" {
 		req.A = "last-month"
 	}
@@ -98,7 +95,7 @@ func (a *Analytics) compareRows(ctx context.Context, r app.Repos, filter app.Lis
 		return nil, err
 	}
 	rows, err := a.reportRows(ctx, r, ReportRequest{Filter: filter}, p, rowOptions{
-		defaultStatuses: []domain.TxStatus{domain.StatusBooked, domain.StatusReconciled},
+		defaultStatuses: settledStatuses,
 	})
 	if err != nil {
 		return nil, err

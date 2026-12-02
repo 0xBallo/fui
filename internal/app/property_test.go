@@ -20,7 +20,12 @@ func TestBalanceIgnoresInsertionOrder(t *testing.T) {
 	}
 	rapid.Check(t, func(rt *rapid.T) {
 		moves := rapid.SliceOfN(rapid.Custom(func(rt *rapid.T) move {
-			return move{rapid.Int64Range(-1_000_000, 1_000_000).Draw(rt, "minor"), rapid.IntRange(1, 28).Draw(rt, "day")}
+			// Zero-amount transactions are refused, so draw non-zero movements only.
+			minor := rapid.Int64Range(1, 1_000_000).Draw(rt, "minor")
+			if rapid.Bool().Draw(rt, "negative") {
+				minor = -minor
+			}
+			return move{minor, rapid.IntRange(1, 28).Draw(rt, "day")}
 		}), 0, 20).Draw(rt, "moves")
 		cutoff := rapid.IntRange(1, 28).Draw(rt, "cutoff")
 		rot := rapid.IntRange(0, 19).Draw(rt, "rotation")

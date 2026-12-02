@@ -77,7 +77,7 @@ func TestRuleTestLenient(t *testing.T) {
 	}{
 		{"text only", []string{"rule", "test", "Bar Roma", "--json"}, "", "account/amount conditions not evaluated"},
 		{"account only", []string{"rule", "test", "Bar Roma", "--account", "Checking", "--json"}, "", "amount conditions not evaluated"},
-		{"amount without account", []string{"rule", "test", "Bar Roma", "--amount", "-3", "--json"}, "account", ""},
+		{"amount without account", []string{"rule", "test", "Bar Roma", "--amount", "-300", "--json"}, "", "account conditions not evaluated"},
 		{"unknown account", []string{"rule", "test", "Bar Roma", "--account", "Nope", "--json"}, "account", ""},
 	}
 	for _, tt := range tests {

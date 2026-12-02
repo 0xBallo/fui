@@ -163,7 +163,7 @@ func TestInsightsConvertForeignExpenses(t *testing.T) {
 		if shop, err = r.Payees().Insert(ctx, domain.Payee{Name: "Shop"}); err != nil {
 			return err
 		}
-		return r.FXRates().Upsert(ctx, must(domain.NewFXRate(usd, date("2025-12-01"), must(domain.NewRate(domain.RateScale/2)))))
+		return r.FXRates().Upsert(ctx, must(domain.NewFXRate(usd, date("2025-12-01"), must(domain.NewRate(domain.RateScale*2)))))
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -258,5 +258,56 @@ func TestInsightsSkipKnownRecurrence(t *testing.T) {
 				t.Fatalf("covered subscription still reported: %+v", after[i])
 			}
 		})
+	}
+}
+
+// On the first day of a month the trend and anomaly windows look at the month just ended.
+func TestInsightsLookAtLastCompleteMonth(t *testing.T) {
+	ctx := context.Background()
+	f := newFx(t)
+	f.cfg.Locale = domain.LocaleENUS
+	clk := clock.NewFixed(date("2026-12-01").In(time.UTC))
+	rec := recurring.New(f.store, clk, noBackup{}, recurring.Config{Location: time.UTC})
+	ins := reporting.NewInsights(reporting.NewAnalytics(f.store, clk, nil, f.cfg), rec, domain.InsightConfig{})
+	var shop domain.Payee
+	var dining, food domain.Category
+	err := f.store.WithTx(ctx, func(r app.Repos) (err error) {
+		if shop, err = r.Payees().Insert(ctx, domain.Payee{Name: "Shop"}); err != nil {
+			return err
+		}
+		if dining, err = r.Categories().Insert(ctx, domain.Category{Name: "Dining", Kind: domain.CategoryExpense}); err != nil {
+			return err
+		}
+		food, err = r.Categories().Insert(ctx, domain.Category{Name: "Food", Kind: domain.CategoryExpense})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"2026-08-10", "2026-09-10", "2026-10-10"} {
+		f.tx(t, f.main, d, -20_000, func(x *domain.Transaction) { x.CategoryID = dining.ID })
+		f.tx(t, f.main, d, -5_000, func(x *domain.Transaction) { x.PayeeID = shop.ID; x.CategoryID = food.ID })
+	}
+	f.tx(t, f.main, "2026-11-10", -60_000, func(x *domain.Transaction) { x.CategoryID = dining.ID })
+	f.tx(t, f.main, "2026-11-18", -46_000, func(x *domain.Transaction) { x.PayeeID = shop.ID; x.CategoryID = food.ID })
+	f.tx(t, f.main, "2026-11-20", -5_000, func(x *domain.Transaction) { x.PayeeID = shop.ID; x.CategoryID = food.ID })
+	got, err := ins.Run(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, v := range got {
+		kinds = append(kinds, v.Kind+":"+v.Label+":"+v.Detail)
+		if v.Kind == "trend" && strings.Contains(v.Detail, "direction=down") {
+			t.Fatalf("false down trend: %+v", v)
+		}
+	}
+	if !slices.ContainsFunc(got, func(v reporting.InsightView) bool {
+		return v.Kind == "trend" && v.Label == "Dining" && strings.Contains(v.Detail, "direction=up")
+	}) {
+		t.Fatalf("no Dining up trend in %v", kinds)
+	}
+	if !slices.ContainsFunc(got, func(v reporting.InsightView) bool { return v.Kind == "anomaly" && v.Amount.Minor == 46_000 }) {
+		t.Fatalf("no anomaly for the 460 expense in %v", kinds)
 	}
 }

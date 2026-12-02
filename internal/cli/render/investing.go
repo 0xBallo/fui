@@ -146,13 +146,15 @@ func securityOpRows(ops []domain.SecurityOp, loc domain.Locale, machine bool) Ro
 		unitPrice := FormatPrice(op.UnitPrice, loc)
 		fees := FormatMoney(op.Fees, loc)
 		date := FormatDate(op.Date, loc)
+		qty := FormatQuantity(op.Quantity, loc)
 		if machine {
+			qty = op.Quantity.String()
 			unitPrice = op.UnitPrice.String()
 			fees = FormatMoneyMachine(op.Fees)
 			date = FormatDateMachine(op.Date)
 		}
 		t.Body = append(t.Body, []string{
-			fmt.Sprint(op.ID), date, string(op.Kind), fmt.Sprint(op.Account), fmt.Sprint(op.Security), op.Quantity.String(),
+			fmt.Sprint(op.ID), date, string(op.Kind), fmt.Sprint(op.Account), fmt.Sprint(op.Security), qty,
 			unitPrice, fees, op.UnitPrice.Currency().Code(), fmt.Sprint(op.CashTx),
 		})
 	}
@@ -244,7 +246,9 @@ func positionRows(lines []investing.PositionLine, loc domain.Locale, machine boo
 			unrealized = FormatMoney(pos.Unrealized, loc)
 			value = FormatMoney(line.Value, loc)
 		}
+		qty := FormatQuantity(pos.Quantity, loc)
 		if machine {
+			qty = pos.Quantity.String()
 			asOf = FormatDateMachine(pos.AsOf)
 			costBasis = FormatMoneyMachine(pos.CostBasis)
 			avgCost = FormatMoneyMachine(pos.AvgCost)
@@ -264,7 +268,7 @@ func positionRows(lines []investing.PositionLine, loc domain.Locale, machine boo
 			}
 		}
 		t.Body = append(t.Body, []string{
-			line.Account.Name, line.Security.Name, string(line.Security.Kind), asOf, pos.Quantity.String(),
+			line.Account.Name, line.Security.Name, string(line.Security.Kind), asOf, qty,
 			costBasis, avgCost, realized, income, lastPrice, priceDate, marketValue, unrealized, value,
 		})
 	}

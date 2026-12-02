@@ -34,7 +34,10 @@ func runImportUndo(cmd *cobra.Command, deps *Deps, idArg string) error {
 	}
 	id, err := strconv.ParseInt(idArg, 10, 64)
 	if err != nil {
-		return missingFieldError("batch")
+		return &domain.Error{
+			Code: domain.CodeInvalidValue, Message: fmt.Sprintf("invalid batch id %q", idArg),
+			Details: map[string]any{"field": "batch", "value": idArg},
+		}
 	}
 	ctx := cmd.Context()
 	plan, err := svc.PlanUndo(ctx, domain.ImportBatchID(id))

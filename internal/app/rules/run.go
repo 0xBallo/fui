@@ -48,7 +48,7 @@ func (s *Service) Test(ctx context.Context, req TestRequest) (TestResult, error)
 				rules[i].Conditions.Amount = domain.RuleAmountRange{}
 			}
 		}
-		res, err := domain.Apply(rules, tx, domain.NormalizeDescription(tx.Description))
+		res, err := domain.ApplyWithHint(rules, tx, domain.NormalizeDescription(tx.Description), tx.CategoryHint)
 		if err != nil {
 			return err
 		}
@@ -65,12 +65,6 @@ func testTx(ctx context.Context, r app.Repos, req TestRequest) (tx domain.Transa
 			return tx, nil, fmt.Errorf("get transaction %d: %w", req.TxID, err)
 		}
 		return tx, nil, nil
-	}
-	if req.Account == "" && req.AmountMinor != nil {
-		return domain.Transaction{}, nil, &domain.Error{
-			Code: domain.CodeMissingField, Message: "an amount needs an account (its currency)",
-			Details: map[string]any{"field": "account"},
-		}
 	}
 	// Without an account the transaction carries a placeholder one; its conditions are skipped.
 	tx = domain.Transaction{AccountID: 1, Description: req.Text}
@@ -176,7 +170,7 @@ func (s *Service) PlanApply(ctx context.Context, req ApplyRequest) (ApplyPlan, e
 
 // effect fills the unset fields of tx from the rules and reports whether anything changed.
 func effect(ctx context.Context, r app.Repos, rules []domain.Rule, tx domain.Transaction) (TxEffect, bool, error) {
-	res, err := domain.Apply(rules, tx, domain.NormalizeDescription(tx.Description))
+	res, err := domain.ApplyWithHint(rules, tx, domain.NormalizeDescription(tx.Description), tx.CategoryHint)
 	if err != nil {
 		return TxEffect{}, false, fmt.Errorf("transaction %d: %w", tx.ID, err)
 	}

@@ -134,14 +134,13 @@ func TestExportJSON(t *testing.T) {
 	e := seedExport(t)
 	out, _ := export(t, e, importing.FormatJSON, domain.TxFilterSpec{})
 	var got []struct {
-		Amount      string `json:"amount"`
-		AmountMinor int64  `json:"amount_minor"`
-		Category    string `json:"category"`
+		Amount   int64  `json:"amount"`
+		Category string `json:"category"`
 	}
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
-	if len(got) != 4 || got[0].Amount != "-12.50" || got[0].AmountMinor != -1250 || got[0].Category != "Food" {
+	if len(got) != 4 || got[0].Amount != -1250 || got[0].Category != "Food" {
 		t.Fatalf("got = %+v", got)
 	}
 }

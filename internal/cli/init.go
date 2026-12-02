@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/0xballo/fui/internal/cli/render"
+	"github.com/0xballo/fui/internal/config"
 	"github.com/0xballo/fui/internal/module"
 )
 
@@ -45,6 +46,12 @@ func runInit(cmd *cobra.Command, deps *Deps) error {
 		return err
 	}
 	currency, _ := cmd.Flags().GetString("currency")
+	if currency != "" {
+		// Validate before anything is written, so a bad --currency leaves no categories or config.
+		if err := config.ValidateCurrency(currency); err != nil {
+			return newUsageError(err)
+		}
+	}
 	return writeChange(cmd, deps, rt, plan.Plan, func() error {
 		res, err := deps.Service.ApplyInit(ctx, plan)
 		if err != nil {
@@ -144,7 +151,11 @@ func parseCustomModules(modulesRaw string) (module.Set, error) {
 		}
 		parsed = append(parsed, id)
 	}
-	return module.Validate(parsed)
+	set, err := module.Validate(parsed)
+	if err != nil {
+		return module.Set{}, newUsageError(err)
+	}
+	return set, nil
 }
 
 func chooseInitCustomModules(deps *Deps, rt runtimeFlags) (module.Set, error) {

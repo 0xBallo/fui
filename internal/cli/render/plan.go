@@ -1,7 +1,6 @@
 package render
 
 import (
-	"fmt"
 	"io"
 
 	"github.com/0xballo/fui/internal/app"
@@ -39,25 +38,15 @@ func planRows(p app.Plan) Rows {
 	return t
 }
 
-// WritePlan renders a Plan: every format lists each change; the table and CSV add a trailing
-// note when the plan is bulk (it needs confirmation or --yes to apply).
+// WritePlan renders a Plan: every format lists each change. It carries no "needs --yes" note: the
+// plan is shown for --dry-run (nothing will be asked or written) and by the confirmation prompt,
+// which asks the question itself.
 func WritePlan(w io.Writer, f Format, p app.Plan) error {
 	if f == JSON {
 		return WriteJSON(w, planDTO(p))
 	}
-	var err error
 	if f == CSV {
-		err = WriteCSV(w, planRows(p))
-	} else {
-		err = WriteTable(w, planRows(p), false)
+		return WriteCSV(w, planRows(p))
 	}
-	if err != nil {
-		return err
-	}
-	if p.Bulk {
-		if _, werr := fmt.Fprintln(w, "This is a bulk change: it needs --yes or a confirmation."); werr != nil {
-			return fmt.Errorf("write plan note: %w", werr)
-		}
-	}
-	return nil
+	return WriteTable(w, planRows(p), false)
 }

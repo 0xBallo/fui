@@ -1,7 +1,18 @@
 -- name: InsertImportBatch :one
-INSERT INTO import_batches (connector, source, source_sha256, imported_at)
-VALUES (@connector, @source, @source_sha256, @imported_at)
+INSERT INTO import_batches (id, connector, source, source_sha256, imported_at)
+VALUES (
+    max(
+        (SELECT COALESCE(max(b.id), 0) FROM import_batches AS b),
+        (SELECT COALESCE(max(f.last_id), 0) FROM import_batch_floor AS f)
+    ) + 1,
+    @connector, @source, @source_sha256, @imported_at
+)
 RETURNING *;
+
+-- name: RaiseImportBatchFloor :exec
+INSERT INTO import_batch_floor (id, last_id)
+VALUES (1, @last_id)
+ON CONFLICT (id) DO UPDATE SET last_id = max(last_id, excluded.last_id);
 
 -- name: GetImportBatch :one
 SELECT *

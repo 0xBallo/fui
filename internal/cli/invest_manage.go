@@ -16,7 +16,7 @@ func newInvestCouponCmd(deps *Deps, svc *investing.Service) *cobra.Command {
 		Use:     "coupon SECURITY",
 		Short:   "Record a bond coupon operation",
 		Args:    exactArgs(1),
-		Example: "  fui invest coupon BTP2030 --account Broker --quantity 10 --price 1.5 --cash-account Cash",
+		Example: "  fui invest coupon BTP2030 --account Broker --quantity 10 --price 1,5 --cash-account Cash",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runInvestOp(cmd, deps, svc, domain.OpCoupon, args[0])
 		},
@@ -72,7 +72,7 @@ func newInvestEditCmd(deps *Deps, svc *investing.Service) *cobra.Command {
 		Use:   "edit ID",
 		Short: "Edit the date, quantity, price or fees of an operation",
 		Args:  exactArgs(1),
-		Example: "  fui invest edit 3 --quantity 12 --price 101.5\n" +
+		Example: "  fui invest edit 3 --quantity 12 --price 101,5\n" +
 			"  fui invest edit 3 --date 2026-03-02 --dry-run",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runInvestEdit(cmd, deps, svc, args[0])

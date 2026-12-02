@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 
 	"github.com/0xballo/fui/internal/app/assetting"
@@ -224,16 +225,12 @@ func writeAssetShow(w io.Writer, f render.Format, loc domain.Locale, color bool,
 		}
 		return render.WriteJSON(w, dto)
 	}
+	if f == render.CSV {
+		return render.WriteCSV(w, assetShowCSVRows(v))
+	}
 	rows := render.Rows{Header: []string{"DATE", "VALUE"}, MoneyCols: []int{1}, Body: make([][]string, 0, len(v.History))}
 	for _, h := range v.History {
-		val := render.FormatMoney(h.Value, loc)
-		if f == render.CSV {
-			val = render.FormatMoneyMachine(h.Value)
-		}
-		rows.Body = append(rows.Body, []string{h.Date.String(), val})
-	}
-	if f == render.CSV {
-		return render.WriteCSV(w, rows)
+		rows.Body = append(rows.Body, []string{h.Date.String(), render.FormatMoney(h.Value, loc)})
 	}
 	loan := v.Loan
 	if loan == "" {
@@ -254,6 +251,29 @@ func writeAssetShow(w io.Writer, f render.Format, loc domain.Locale, color bool,
 		return fmt.Errorf("write asset: %w", err)
 	}
 	return render.WriteTable(w, rows, color)
+}
+
+// assetShowCSVRows is one row per valuation carrying the asset's own fields (a CSV document
+// cannot hold the summary and the history as two tables); one row with empty valuation columns
+// when there is no history.
+func assetShowCSVRows(v assetting.View) render.Rows {
+	rows := render.Rows{Header: []string{
+		"NAME", "KIND", "CURRENCY", "PURCHASE DATE", "PURCHASE VALUE", "AT", "VALUE DATE", "VALUE",
+		"DEBT", "NET", "LOAN", "VALUATION DATE", "VALUATION",
+	}}
+	base := []string{
+		v.Asset.Name, string(v.Asset.Kind), v.Asset.PurchaseValue.Currency().Code(),
+		v.Asset.PurchaseDate.String(), render.FormatMoneyMachine(v.Asset.PurchaseValue), v.At.String(),
+		v.Latest.Date.String(), render.FormatMoneyMachine(v.Latest.Value),
+		render.FormatMoneyMachine(v.Debt), render.FormatMoneyMachine(v.Net), v.Loan,
+	}
+	if len(v.History) == 0 {
+		rows.Body = append(rows.Body, append(base, "", ""))
+	}
+	for _, h := range v.History {
+		rows.Body = append(rows.Body, append(slices.Clone(base), h.Date.String(), render.FormatMoneyMachine(h.Value)))
+	}
+	return rows
 }
 
 func writeAssetAction(w io.Writer, f render.Format, dto assetActionDTO) error {

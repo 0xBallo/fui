@@ -1,0 +1,86 @@
+# 2026/12/01 22:08:34.659719 [TestPropertyImportIsIdempotent] [rapid] draw accounts: 1
+# 2026/12/01 22:08:34.659723 [TestPropertyImportIsIdempotent] [rapid] draw account kind: "checking"
+# 2026/12/01 22:08:34.659726 [TestPropertyImportIsIdempotent] [rapid] draw transactions: 2
+# 2026/12/01 22:08:34.659728 [TestPropertyImportIsIdempotent] [rapid] draw words: []string{"coffee"}
+# 2026/12/01 22:08:34.659731 [TestPropertyImportIsIdempotent] [rapid] draw category: ""
+# 2026/12/01 22:08:34.659732 [TestPropertyImportIsIdempotent] [rapid] draw payee: ""
+# 2026/12/01 22:08:34.659733 [TestPropertyImportIsIdempotent] [rapid] draw tags: []string{}
+# 2026/12/01 22:08:34.659750 [TestPropertyImportIsIdempotent] [rapid] draw amount: 0
+# 2026/12/01 22:08:34.659752 [TestPropertyImportIsIdempotent] [rapid] draw kind: "payment"
+# 2026/12/01 22:08:34.659755 [TestPropertyImportIsIdempotent] [rapid] draw split: false
+# 2026/12/01 22:08:34.659757 [TestPropertyImportIsIdempotent] [rapid] draw account: 0
+# 2026/12/01 22:08:34.659758 [TestPropertyImportIsIdempotent] [rapid] draw day: 1
+# 2026/12/01 22:08:34.659759 [TestPropertyImportIsIdempotent] [rapid] draw notes: ""
+# 2026/12/01 22:08:34.659760 [TestPropertyImportIsIdempotent] [rapid] draw status: "booked"
+# 2026/12/01 22:08:34.659763 [TestPropertyImportIsIdempotent] [rapid] draw words: []string{"coffee"}
+# 2026/12/01 22:08:34.659764 [TestPropertyImportIsIdempotent] [rapid] draw category: ""
+# 2026/12/01 22:08:34.659769 [TestPropertyImportIsIdempotent] [rapid] draw payee: ""
+# 2026/12/01 22:08:34.659770 [TestPropertyImportIsIdempotent] [rapid] draw tags: []string{}
+# 2026/12/01 22:08:34.659772 [TestPropertyImportIsIdempotent] [rapid] draw amount: 0
+# 2026/12/01 22:08:34.659773 [TestPropertyImportIsIdempotent] [rapid] draw kind: "payment"
+# 2026/12/01 22:08:34.659773 [TestPropertyImportIsIdempotent] [rapid] draw split: false
+# 2026/12/01 22:08:34.659774 [TestPropertyImportIsIdempotent] [rapid] draw account: 0
+# 2026/12/01 22:08:34.659775 [TestPropertyImportIsIdempotent] [rapid] draw day: 1
+# 2026/12/01 22:08:34.659776 [TestPropertyImportIsIdempotent] [rapid] draw notes: ""
+# 2026/12/01 22:08:34.659776 [TestPropertyImportIsIdempotent] [rapid] draw status: "booked"
+# 2026/12/01 22:08:34.660304 [TestPropertyImportIsIdempotent] second plan counts = {New:0 Duplicate:2 Doubtful:0 Errors:0 Included:0} after importing 1
+# 
+v0.4.8#15893711531017483576
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x38e38e38e38e4
+0x2
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0

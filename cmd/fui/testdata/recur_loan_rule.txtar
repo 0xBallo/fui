@@ -47,4 +47,5 @@ exec fui rule test AMAZON --account Checking
 stderr 'amount conditions not evaluated'
 exec fui rule test AMAZON --account Checking --amount -12,50
 ! stderr 'not evaluated'
-! exec fui rule test AMAZON --amount -12,50
+exec fui rule test AMAZON --amount -12,50
+stderr 'account conditions not evaluated'

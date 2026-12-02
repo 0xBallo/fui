@@ -160,6 +160,9 @@ func (s *Service) PlanRemoveCategory(ctx context.Context, req RemoveCategoryRequ
 			return fmt.Errorf("count transactions of %q: %w", cat.Name, err)
 		}
 		out = RemoveCategoryPlan{Category: cat}
+		if err := checkNoBudgetTarget(ctx, r, cat); err != nil {
+			return err
+		}
 		if used > 0 && req.ReassignTo == "" {
 			return newError(ErrInUse, map[string]any{"category": cat.Name, "transactions": used},
 				"category %q has %d transactions: reassign them to another category", cat.Name, used)
@@ -186,6 +189,12 @@ func (p *RemoveCategoryPlan) reassignTo(cats []domain.Category, ref string, used
 	if target.ID == p.Category.ID {
 		return newError(domain.ErrInvalidValue, map[string]any{"field": "reassign_to", "value": ref},
 			"cannot reassign category %q to itself", target.Name)
+	}
+	if used > 0 && target.Kind != p.Category.Kind {
+		return newError(domain.ErrInvalidValue, map[string]any{
+			"field": "reassign_to", "value": ref, "from_kind": string(p.Category.Kind), "to_kind": string(target.Kind),
+		}, "cannot move %d transactions from %s category %q to %s category %q: kinds differ",
+			used, p.Category.Kind, p.Category.Name, target.Kind, target.Name)
 	}
 	p.Target = target.ID
 	if used == 0 {
@@ -227,6 +236,24 @@ func (s *Service) ApplyRemoveCategory(ctx context.Context, p RemoveCategoryPlan)
 // ApplyMergeCategory applies a plan made by PlanMergeCategory.
 func (s *Service) ApplyMergeCategory(ctx context.Context, p RemoveCategoryPlan) (RemoveCategoryResult, error) {
 	return s.ApplyRemoveCategory(ctx, p)
+}
+
+// checkNoBudgetTarget fails with ErrInUse, naming the budget, when a budget targets cat: the
+// store refuses to delete it and retargeting a budget silently would change what it measures.
+func checkNoBudgetTarget(ctx context.Context, r Repos, cat domain.Category) error {
+	budgets, err := r.Budgets().List(ctx)
+	if err != nil {
+		return fmt.Errorf("list budgets: %w", err)
+	}
+	for _, b := range budgets {
+		for _, t := range b.Targets {
+			if t.CategoryID == cat.ID {
+				return newError(ErrInUse, map[string]any{"category": cat.Name, "budget": b.Name},
+					"category %q is the target of budget %q: change or remove the budget first", cat.Name, b.Name)
+			}
+		}
+	}
+	return nil
 }
 
 // checkCategoryName fails with ErrAlreadyExists when a category other than self has the same name.

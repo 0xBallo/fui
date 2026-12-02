@@ -130,6 +130,33 @@ func (r Recurrence) Exhausted() bool {
 	return !r.End.IsZero() && r.NextDate.IsZero()
 }
 
+// Revive reschedules an exhausted recurrence after its End changed: r carries the new End and
+// oldEnd is the one that exhausted it. NextDate becomes the first occurrence after oldEnd, or
+// stays zero when the new End still cuts it off. A recurrence that is not exhausted is returned
+// unchanged.
+func Revive(r Recurrence, oldEnd Date) (Recurrence, error) {
+	if !r.NextDate.IsZero() || oldEnd.IsZero() {
+		return r, nil
+	}
+	unbounded := r
+	unbounded.End = Date{}
+	current := r.Start
+	for !current.After(oldEnd) {
+		next, _, err := nextRecurrenceDate(unbounded, current)
+		if err != nil {
+			return Recurrence{}, err
+		}
+		if !next.After(current) {
+			return Recurrence{}, invalidValue("next_date", current.String())
+		}
+		current = next
+	}
+	if r.End.IsZero() || !current.After(r.End) {
+		r.NextDate = current
+	}
+	return r, nil
+}
+
 // Advance moves r.NextDate to the next occurrence. If the recurrence is
 // exhausted by End, NextDate becomes the zero Date (see Exhausted).
 func Advance(r Recurrence) (Recurrence, error) {
