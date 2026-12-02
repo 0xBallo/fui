@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -567,6 +568,22 @@ func dropPendingAfter(ctx context.Context, r app.Repos, loanID domain.LoanID, da
 // newEvent builds the loan event of req.
 func (s *Service) newEvent(req EventRequest, loan domain.Loan, kind domain.LoanEventKind, date domain.Date) (domain.LoanEvent, error) {
 	ev := domain.LoanEvent{LoanID: loan.ID, Kind: kind, EventDate: date, NewTermMonths: req.TermMonths}
+	// A flag the kind ignores would be stored silently: refuse it instead.
+	for _, f := range []struct {
+		flag  string
+		set   bool
+		kinds []domain.LoanEventKind
+	}{
+		{"--rate", req.Rate != "", []domain.LoanEventKind{domain.EventKindRateChange, domain.EventKindRenegotiation}},
+		{"--term-months", req.TermMonths != nil, []domain.LoanEventKind{domain.EventKindRenegotiation}},
+		{"--prepaid", req.Prepaid != "", []domain.LoanEventKind{domain.EventKindPrepayment}},
+		{"--mode", req.Mode != "", []domain.LoanEventKind{domain.EventKindPrepayment}},
+	} {
+		if f.set && !slices.Contains(f.kinds, kind) {
+			return domain.LoanEvent{}, invalid(strings.TrimPrefix(f.flag, "--"),
+				fmt.Sprintf("%s does not apply to a %s event", f.flag, kind))
+		}
+	}
 	if req.Rate != "" {
 		rate, err := parseRate(req.Rate)
 		if err != nil {

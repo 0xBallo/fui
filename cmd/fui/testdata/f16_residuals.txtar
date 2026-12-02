@@ -1,0 +1,58 @@
+# F16 residuals: payee sort, undo of rules apply, zero-amount import, closed reconcile, loan event flags.
+exec fui init --currency EUR --preset expense
+exec fui account add Checking --kind checking --currency EUR --opening-balance 1000
+exec fui add -- -1 One -a Checking --date 2026-01-01 --payee Zeta
+exec fui add -- -2 Two -a Checking --date 2026-01-02 --payee alfa
+exec fui add -- -3 Three -a Checking --date 2026-01-03 --payee Mike
+exec fui add -- -4 Four -a Checking --date 2026-01-04
+
+# S03.R1: --sort payee is case-insensitive, payee-less rows first (last with --desc).
+exec fui tx list --sort payee --csv
+stdout 'Four(.|\n)*Two(.|\n)*Three(.|\n)*One'
+exec fui tx list --sort payee --desc --csv
+stdout 'One(.|\n)*Three(.|\n)*Two(.|\n)*Four'
+
+# S09.R1: undo of rules apply restores the row as it was, source category hint included.
+exec fui import hint.fui.jsonl --create-accounts --yes
+exec fui rule add fuel --hint-contains Carburant --category Transport
+exec fui rule test --tx 5
+stdout 'fuel'
+exec fui rule apply --uncategorized --yes
+exec fui undo --yes
+stdout 'Undone rules.apply'
+exec fui rule test --tx 5
+stdout 'fuel'
+
+# S17.R1: a zero-amount row is refused by import, as add refuses it.
+! exec fui add 0 zero -a Checking
+stderr 'amount must not be zero'
+exec fui import zero.fui.jsonl --dry-run --json
+stdout '"errors":\[\{'
+stdout 'amount must not be zero'
+
+# S19.R1: reconcile on an already closed statement prints only the note.
+exec fui reconcile Checking --balance 990,00 --date 2026-02-01 --tick 1,2,3,4 --yes
+stdout 'Reconciliation closed'
+exec fui reconcile Checking --balance 990,00 --date 2026-02-01 --yes
+stdout 'already closed'
+! stdout 'pass --yes'
+
+# S13.R2: flags a loan event kind ignores are refused.
+exec fui module enable loans
+exec fui loan add Mutuo --kind mortgage --principal 100000 --disbursed 2025-01-01 --term-months 120 --rate-type variable --rate 3,00 --debit Checking
+! exec fui loan event Mutuo --kind rate_change --date 2026-10-01 --prepaid 100 --rate 3
+stderr 'does not apply to a rate_change event'
+! exec fui loan event Mutuo --kind prepayment --date 2026-10-01 --prepaid 100 --rate 3
+stderr 'does not apply'
+exec fui loan event Mutuo --kind prepayment --date 2026-10-01 --prepaid 100 --mode reduce_term
+
+-- hint.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"hint.fui.jsonl"}}
+{"type":"account","ref":"a","name":"Main","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"a","id":"h1","date":"2026-10-03","amount":-1200,"currency":"EUR","description":"Pump","status":"booked","category_hint":"Carburanti"}
+{"type":"end","transactions":1,"errors":0}
+-- zero.fui.jsonl --
+{"type":"meta","protocol":"fui/1","connector":"bank","version":"1","source":{"file":"zero.fui.jsonl"}}
+{"type":"account","ref":"a","name":"Main","currency":"EUR","kind":"checking"}
+{"type":"transaction","account":"a","id":"z1","date":"2026-10-04","amount":0,"currency":"EUR","description":"Nothing","status":"booked"}
+{"type":"end","transactions":1,"errors":0}
