@@ -256,6 +256,8 @@ ORDER BY
     CASE WHEN ?22 = 'date' AND ?19 = 1 THEN date END DESC,
     CASE WHEN ?22 = 'amount' AND ?19 = 0 THEN transactions.amount_minor END ASC,
     CASE WHEN ?22 = 'amount' AND ?19 = 1 THEN transactions.amount_minor END DESC,
+    CASE WHEN ?22 = 'payee' AND ?19 = 0 THEN (SELECT p.name FROM payees AS p WHERE p.id = transactions.payee_id) END COLLATE NOCASE ASC,
+    CASE WHEN ?22 = 'payee' AND ?19 = 1 THEN (SELECT p.name FROM payees AS p WHERE p.id = transactions.payee_id) END COLLATE NOCASE DESC,
     CASE WHEN ?19 = 1 THEN transactions.id END DESC,
     id ASC
 LIMIT CASE
@@ -294,7 +296,7 @@ type ListTransactionsParams struct {
 // Translation of domain.TxFilter; text_mode is 0 (none), 1 (instr on search_text) or 2 (FTS5 MATCH).
 // The abs bounds avoid abs(): it overflows on the minimum int64. sqlc does not rewrite named
 // parameters in ORDER BY, so that clause uses the numbers sqlc assigns to @desc (?19) and @sort_key
-// (?22); the payee sort has no key because payees have no names yet (ties fall to id). tag_ids_json
+// (?22); payee sort is case-insensitive with payee-less rows first (last when descending), ties fall to id. tag_ids_json
 // is appended last so it does not shift those numbers; it OR-matches any of the given tags.
 func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]Transaction, error) {
 	rows, err := q.db.QueryContext(ctx, listTransactions,
