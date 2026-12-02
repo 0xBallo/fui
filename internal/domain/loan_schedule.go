@@ -176,7 +176,24 @@ func ApplyEvent(event LoanEvent, currentSchedule Schedule, loan Loan) (Schedule,
 		return Schedule{}, err
 	}
 	sch.LoanID = loan.ID
+	keepCadence(sch.Installments, currentSchedule.Installments[firstFuture:])
 	return sch, nil
+}
+
+// keepCadence re-dates the installments of a new version onto the due dates of the version it
+// replaces, so an event never shifts the day of the month or skips an installment. Dues past
+// the end of the old plan (a longer renegotiated term) continue monthly from its last due.
+func keepCadence(fresh, old []Installment) {
+	for i := range fresh {
+		switch {
+		case i < len(old):
+			fresh[i].Due = old[i].Due
+		default:
+			if due, err := old[len(old)-1].Due.AddMonths(i - len(old) + 1); err == nil {
+				fresh[i].Due = due
+			}
+		}
+	}
 }
 
 // eventOutcome is what a LoanEvent resolves to: the rate and capital a new
@@ -248,7 +265,9 @@ func resolvePrepayment(
 
 	remaining := capital - prepaid
 	if remaining < 0 {
-		remaining = 0
+		return eventOutcome{}, newError(ErrInvalidValue,
+			map[string]any{"field": "prepaid_amount", "value": prepaid, "residual": capital},
+			"prepaid amount %d exceeds the residual debt %d", prepaid, capital)
 	}
 	if remaining == 0 {
 		return eventOutcome{rate: sch.Rate, settled: true}, nil

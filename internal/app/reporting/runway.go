@@ -178,6 +178,9 @@ func (useCase Runway) loadMovements(ctx context.Context, asOf domain.Date, param
 	movements := make([]domain.RunwayMovement, 0, len(transactions))
 	missing := map[domain.Currency]domain.Date{}
 	for _, tx := range transactions {
+		if tx.Status == domain.StatusPending { // expected, not spent yet: same scope as the reports
+			continue
+		}
 		converted, err := useCase.convertAt(ctx, tx.Amount, params.BaseCurrency, tx.Date)
 		if errors.Is(err, errRateMissing) {
 			addMissingRate(missing, tx.Amount.Currency(), tx.Date)

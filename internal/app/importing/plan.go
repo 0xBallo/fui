@@ -163,9 +163,12 @@ type ImportPlan struct {
 	Loans           []LoanPlanRow
 	Errors          []RowError
 	Warnings        []RowWarning
-	Transfers       []TransferProposal
-	ModuleRecords   []ModuleRecords
-	Discrepancies   []BalanceDiscrepancy
+	// LoanWarnings is the part of Warnings about loan records the plan skips (it also stays in
+	// Warnings): the apply repeats it, as the user may not have seen the preview.
+	LoanWarnings  []RowWarning
+	Transfers     []TransferProposal
+	ModuleRecords []ModuleRecords
+	Discrepancies []BalanceDiscrepancy
 	// BalanceMismatches lists balance records of existing accounts the computed balance contradicts;
 	// refresh recomputes it from BalanceChecks whenever the included rows change.
 	BalanceMismatches []BalanceMismatch

@@ -44,6 +44,10 @@ func writeResultData(w io.Writer, f Format, loc domain.Locale, color, chart bool
 		return WriteCompareReport(w, f, loc, color, d, chart)
 	case reporting.GroupedResult:
 		return WriteGroupedReport(w, f, loc, color, d, chart)
+	case reporting.SpendingResult: // saved v1 specs run the original category report
+		return WriteSpending(w, f, loc, color, d)
+	case reporting.CashFlowResult:
+		return WriteCashFlow(w, f, loc, color, d)
 	default:
 		return invalidRender("report", fmt.Sprintf("unsupported report result type %T", data))
 	}

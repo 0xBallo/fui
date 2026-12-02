@@ -285,3 +285,28 @@ func TestOFXLedgerBalance(t *testing.T) {
 		})
 	}
 }
+
+func TestOFXSGMLEntitiesDecodedOnce(t *testing.T) {
+	src := "OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR\n" +
+		"<BANKACCTFROM><BANKID>1<ACCTID>2</BANKACCTFROM><BANKTRANLIST><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261001\n" +
+		"<TRNAMT>-10.00<FITID>1<NAME>Rossi &amp; Figli</STMTTRN></BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n"
+	_, txs := runOFX(t, []byte(src), "")
+	if len(txs) != 1 || txs[0].Description != "Rossi & Figli" {
+		t.Fatalf("txs = %+v", txs)
+	}
+}
+
+func TestOFXTruncatedSGMLReturnsError(t *testing.T) {
+	data := loadOFXFixture(t, "ofx-bank-v1.ofx")
+	cut := strings.LastIndex(string(data), "</STMTTRN>")
+	if cut < 0 {
+		t.Skip("fixture has no closing STMTTRN")
+	}
+	path := filepath.Join(t.TempDir(), "cut.ofx")
+	if err := os.WriteFile(path, data[:cut], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := collect(t, NewOFX(path, "").Records(ctx())); err == nil {
+		t.Fatal("truncated OFX must fail")
+	}
+}

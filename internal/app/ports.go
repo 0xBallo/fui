@@ -321,10 +321,10 @@ type SavedSimulationID int64
 
 // SavedSimulation is one saved simulation definition.
 type SavedSimulation struct {
-	ID         SavedSimulationID
-	Name       string
-	Kind       string
-	ParamsJSON string
+	ID         SavedSimulationID `json:"id"`
+	Name       string            `json:"name"`
+	Kind       string            `json:"kind"`
+	ParamsJSON string            `json:"params_json"`
 }
 
 // SavedSimulationRepo stores saved simulation definitions. Names are unique case-insensitively.

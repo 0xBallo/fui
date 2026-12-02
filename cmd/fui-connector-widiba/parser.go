@@ -744,7 +744,17 @@ func widibaMovementID(
 	fallbackIDIndex map[string]int,
 ) string {
 	if code, ok := operationCode(description); ok {
-		return "widiba-op-" + strings.ToLower(code)
+		id := "widiba-op-" + strings.ToLower(code)
+		if sddRegex.MatchString(description) {
+			// A direct-debit mandate number repeats on every collection: it is not an operation id.
+			key := fmt.Sprintf("%s-%s-%d", id, date, amount)
+			fallbackIDIndex[key]++
+			id = key
+			if n := fallbackIDIndex[key]; n > 1 {
+				id += "-" + strconv.Itoa(n)
+			}
+		}
+		return id
 	}
 
 	fingerprint := fmt.Sprintf("%s|%s|%s|%d", date, causale, description, amount)

@@ -446,7 +446,7 @@ func TestNetWorthConvertsForeignAccounts(t *testing.T) {
 		t.Fatalf("err = %v, want rate_missing", err)
 	}
 	err = f.store.WithTx(ctx, func(r app.Repos) error {
-		return r.FXRates().Upsert(ctx, must(domain.NewFXRate(usd, date("2026-01-01"), must(domain.NewRate(domain.RateScale/2)))))
+		return r.FXRates().Upsert(ctx, must(domain.NewFXRate(usd, date("2026-01-01"), must(domain.NewRate(domain.RateScale*2)))))
 	})
 	if err != nil {
 		t.Fatal(err)

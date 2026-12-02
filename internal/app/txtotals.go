@@ -68,7 +68,7 @@ func (s *Service) addTotals(ctx context.Context, r Repos, out *TxTotals, items [
 			}
 			rates[k] = rate
 		}
-		conv, err := domain.Convert(t.Amount, rate, out.Base)
+		conv, err := domain.ConvertToBase(t.Amount, rate, out.Base)
 		if err != nil {
 			return fmt.Errorf("tx totals: %w", err)
 		}

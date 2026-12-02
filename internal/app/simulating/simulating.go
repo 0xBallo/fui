@@ -175,8 +175,23 @@ type CompareResult struct {
 	Items []RerunResult `json:"items"`
 }
 
-// Run validates and runs one simulation kind without saving it.
+// Run validates and runs one simulation kind without saving it. A parameter rejected by the
+// simulation engine is an invalid_value error (user input), not an internal failure.
 func (s *Service) Run(ctx context.Context, enabled module.Set, req RunRequest) (RunResult, error) {
+	res, err := s.run(ctx, enabled, req)
+	if err != nil && errors.Is(err, simulate.ErrInvalidParams) {
+		var derr *domain.Error
+		if !errors.As(err, &derr) {
+			return RunResult{}, &domain.Error{
+				Code:    domain.CodeInvalidValue,
+				Message: strings.TrimPrefix(err.Error(), simulate.ErrInvalidParams.Error()+": "),
+			}
+		}
+	}
+	return res, err
+}
+
+func (s *Service) run(ctx context.Context, enabled module.Set, req RunRequest) (RunResult, error) {
 	if err := require(enabled); err != nil {
 		return RunResult{}, err
 	}
@@ -677,6 +692,9 @@ func (s *Service) investmentBase(ctx context.Context, enabled module.Set, fixed 
 	if !fromCurrentPositions {
 		return fixed, nil
 	}
+	if fixed != 0 {
+		return 0, invalid("initial", "--initial cannot be combined with --from-positions")
+	}
 	return s.currentInvestmentValue(ctx, enabled)
 }
 
@@ -731,7 +749,7 @@ func (s *Service) toBase(ctx context.Context, r app.Repos, m domain.Money, date 
 	if err != nil {
 		return domain.Money{}, fmt.Errorf("look up %s rate: %w", m.Currency(), err)
 	}
-	return domain.Convert(m, fx.Rate, s.cfg.BaseCurrency)
+	return domain.ConvertToBase(m, fx.Rate, s.cfg.BaseCurrency)
 }
 
 func parseFrequency(in string) (simulate.Frequency, error) {

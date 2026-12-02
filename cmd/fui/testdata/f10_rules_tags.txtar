@@ -1,0 +1,46 @@
+# F10: tag rm is exact, rules need a condition, rule edit/add input checks, category merge guards.
+exec fui init --preset expense --currency EUR
+exec fui account add Checking --kind checking --currency EUR --opening-balance 1000
+
+# tag rm never falls back to a partial match
+exec fui tag add vacanze
+exec fui tag add vacanze-2026
+exec fui tag rm vacanze --yes
+! exec fui tag rm vacanze --yes
+stderr 'no match'
+exec fui tag list
+stdout 'vacanze-2026'
+
+# a rule needs at least one condition
+! exec fui rule add everything --category Fees
+stderr 'at least one condition'
+! exec fui rule add blank --contains '' --category Fees
+stderr 'at least one condition'
+exec fui rule add x --contains Z --category Fees
+! exec fui rule edit x --set-conditions
+stderr 'at least one condition'
+
+# rule test: account and amount are optional
+exec fui rule test 'CAFFE Z' --amount -5,00
+stdout 'x'
+stderr 'account conditions not evaluated'
+
+# odd input is refused with a hint
+! exec fui rule edit x --set-priority
+stderr '--set-priority needs --priority'
+exec fui rule edit x --priority 7 --dry-run
+stdout 'update'
+! exec fui rule add r2 --contains A --category Fees --min -5,00
+stderr 'must not be negative'
+! exec fui rule edit x --contains B
+stderr '--contains needs --set-conditions'
+! exec fui rule edit x --category Groceries
+stderr '--category needs --set-actions'
+
+# category merge: kinds must match, budget targets are named
+exec fui add 100 Pay -c Salary -a Checking
+! exec fui category merge Salary Groceries --dry-run
+stderr 'kinds differ'
+exec fui budget set Casa 100,00 --category Dining
+! exec fui category merge Dining Entertainment --yes
+stderr 'budget "Casa"'

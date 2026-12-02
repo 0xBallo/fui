@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/app/investing"
@@ -95,7 +95,7 @@ func (m *Model) setPositions(rows []positionViewRow) {
 		pos := row.line.Position
 		price, value, pnl := "-", "-", "-"
 		if pos.HasPrice {
-			price = pos.LastPrice.String()
+			price = pos.LastPrice.Format(m.loc)
 			value = domain.FormatAmount(pos.MarketValue, m.loc)
 			pnl = domain.FormatAmount(pos.Unrealized, m.loc)
 		}
@@ -103,7 +103,7 @@ func (m *Model) setPositions(rows []positionViewRow) {
 			ID: row.id,
 			Cells: []string{
 				row.line.Security.Name,
-				pos.Quantity.String(),
+				pos.Quantity.Format(m.loc),
 				domain.FormatAmount(pos.AvgCost, m.loc),
 				price,
 				value,
@@ -155,7 +155,7 @@ func (m *Model) openPriceForm() {
 	m.mode = modePriceForm
 }
 
-func (m *Model) handlePriceFormKey(msg tea.KeyMsg) (screens.Screen, tea.Cmd) {
+func (m *Model) handlePriceFormKey(msg tea.KeyPressMsg) (screens.Screen, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		m.mode = modeDetail

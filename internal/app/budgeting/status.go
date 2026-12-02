@@ -155,8 +155,8 @@ func (s *Service) toAssign(ctx context.Context, r app.Repos, st *Status) error {
 	}
 	var bals []domain.AccountBalance
 	for _, a := range accts {
-		if !a.Kind.IsLiquidity() {
-			continue
+		if !a.Kind.IsLiquidity() || a.OpenedOn.After(st.Period.To()) {
+			continue // not liquid, or not opened yet: its opening balance does not exist then
 		}
 		sum, err := r.Transactions().SumUpTo(ctx, a.ID, st.Period.To())
 		if err != nil {
@@ -199,7 +199,7 @@ func (s *Service) toBase(ctx context.Context, r app.Repos, m domain.Money, date 
 	if err != nil {
 		return domain.Money{}, fmt.Errorf("look up %s rate: %w", m.Currency(), err)
 	}
-	return domain.Convert(m, fx.Rate, s.cfg.BaseCurrency)
+	return domain.ConvertToBase(m, fx.Rate, s.cfg.BaseCurrency)
 }
 
 // rows feeds the engine with base-currency rows (one per split when split). The period itself

@@ -37,7 +37,7 @@ modules.
 | `fui add AMOUNT DESC... -c CATEGORY -a ACCOUNT [--payee P] [--tag T]` | Add one transaction, default date today |
 | `fui tx list / show / edit / rm` | List and change transactions; `tx edit` also takes `--payee`, `--tag`, `--untag` |
 | `fui tx search TEXT` | Search transactions by case/accent-insensitive partial text |
-| `fui transfer AMOUNT --from A --to B` | Move money between two accounts |
+| `fui transfer AMOUNT --from A --to B` | Move money between two accounts (`--dest-amount` is required across currencies, `--fee` is always allowed) |
 | `fui account add / list / show / edit / archive` | Manage accounts and see balances; kinds include `wallet` (needs the `crypto` module) |
 | `fui category add / list / rename / merge / rm` | Manage categories |
 | `fui fx set / list` | Store or list manual exchange rates used to convert balances |
@@ -50,10 +50,10 @@ modules.
 | `fui kpi runway [--at DATE]` | Months of liquidity left at current spending |
 | `fui tag add / list / rename / merge / rm`, `fui tx tag / untag ID TAG...` | Manage tags and tag transactions |
 | `fui payee add / list / rename / alias / merge` | Manage payees and their aliases |
-| `fui tx split ID --row "cat=amount[:note]"...` / `fui tx unsplit ID` | Split a transaction across categories |
+| `fui tx split ID --row "cat=amount[:note]"...` / `fui tx unsplit ID` | Split a transaction across categories (`--confirm-reconciled` for reconciled ones) |
 | `fui rule add / list / test / apply / edit / rm` | Categorization rules (`apply --dry-run` first) |
 | `fui reconcile ACCOUNT --balance AMOUNT --date DATE` | Compare with a statement balance; closes only at zero difference |
-| `fui reconcile ACCOUNT --tick ID...` / `--untick ID...` | Tick or untick transactions against the statement while reconciling |
+| `fui reconcile ACCOUNT --tick ID[,ID...]` / `--untick ID[,ID...]` | Tick or untick transactions against the statement while reconciling |
 | `fui budget set NAME AMOUNT [--month M] [--category C]... [--tag T]... [--period month\|year] [--warn PCT] [--over PCT] [--no-carry]` | Create a budget or set its amount (module `budget`) |
 | `fui budget list / status / assign / move` | Inspect budgets and move money between them |
 | `fui budget copy --from YYYY-MM --to YYYY-MM` | Copy a month's budgets into another month (yearly ones are not copied) |
@@ -70,9 +70,10 @@ modules.
 | `fui asset value ASSET --date D` / `fui asset value rm ASSET DATE` | Record or remove an asset valuation |
 | `fui asset link ASSET LOAN` / `fui asset unlink ASSET` | Link an asset to the loan that financed it, or remove the link |
 | `fui kpi networth [--at DATE]` | Net worth with its components |
-| `fui insights [--dismiss KEY\|--accept KEY]`, `fui report compare --a P --b P` | Automatic analyses and period comparison (module `analytics`) |
+| `fui insights [--dismiss KEY\|--accept KEY]` | Automatic analyses (module `analytics`) |
+| `fui report compare --a P --b P` | Period comparison (core: no module needed, like `report spending`, `report cash-flow` and `kpi networth`) |
 | `fui simulate investment / pac / cashflow / save / list / compare / rm` | What-if scenarios; never write transactions; `cashflow` accepts `--account` (module `simulations`) |
-| `fui undo` | Revert the last undoable write: tx add/edit/rm, transfer, split, categorize, tag/untag, `rule apply`, recurring/loan confirm (also key `u` in the TUI); preview first |
+| `fui undo` | Revert the last undoable write: tx add/edit/rm, transfer, split, categorize, tag/untag, `rule apply`, recurring/loan confirm; after an invest/security/budget write it refuses as not undoable (also key `u` in the TUI); preview first |
 | `fui backup` / `fui restore FILE --yes [--with-config]` | Back up the archive, or restore from a backup (`.db`) or a dump (`dump.json` from `fui export --all`); `--with-config` also restores the config |
 | `fui reset [--keep-settings]` | Reset the archive to its initial state (a backup is taken first) |
 | `fui config get/set KEY [VALUE]` | Read or change configuration |
@@ -87,6 +88,14 @@ modules.
 Accounts, categories and connector names are matched by case-insensitive partial name; an
 ambiguous match lists the candidates and exits with an error instead of guessing.
 
+## Number format
+
+Typed amounts, prices and quantities follow the configured locale (default `it-IT`): a **decimal
+comma** and `.` as thousands separator, e.g. `add -12,50 Lunch`, `--price 101,2`, `--quantity 0,05`.
+`12.5` is rejected and `1.234` means 1234. Digits beyond the currency's precision (more than 2 for
+EUR) are rejected, never rounded; a zero-amount transaction is rejected. Under `en-US` the
+separators are swapped. `--json` output always uses integers in minor units.
+
 ## JSON output format
 
 `--json` output is a stable, machine-parseable contract: snake_case field names, amounts as
@@ -98,7 +107,7 @@ for a data or I/O error. Prefer `--json` over parsing table output.
 ### Agent mode
 
 Set `FUI_AGENT=1` in the environment to make fui behave predictably for unattended or scripted
-use: it never prompts, always renders `--json`, and refuses any write that lacks `--yes`
+use: it never prompts, renders `--json` by default (an explicit `--csv` still gets CSV), and refuses any write that lacks `--yes`
 (`confirmation_required` error) so nothing is applied without an explicit, already-reviewed flag.
 
 ## Typical flows
@@ -114,8 +123,8 @@ reverted with `fui import undo BATCH`. Recurrences and loan installments that fe
 registered as pending automatically at startup; review them with `fui recurring list` and
 `fui recurring confirm` (or `fui loan confirm`).
 
-**Reviewing uncategorized transactions** — `fui tx list --category Uncategorized --json` to list
-them, then `fui tx edit ID --category NAME` (with `--dry-run` first for a bulk-looking change)
+**Reviewing uncategorized transactions** — `fui tx list --uncategorized --json` to list
+them ("Uncategorized" is a report pseudo-category, not a name `--category` accepts), then `fui tx edit ID --category NAME` (with `--dry-run` first for a bulk-looking change)
 to assign categories the user confirms.
 
 **Reports and runway** — `fui report run categories --month 2026-10 --json` for spending by
@@ -129,19 +138,20 @@ stop unspent amounts rolling over. `fui budget copy --from 2026-10 --to 2026-11`
 setup and `fui budget status --month 2026-11 --json` shows progress.
 
 **Reconciling with ticks** — `fui reconcile Checking --balance 2340,18 --date 2026-10-31 --json`
-shows the difference; `--tick ID...` marks transactions that appear on the statement and
-`--untick ID...` removes the mark, until the difference is zero and the user confirms with `--yes`.
+shows the difference; `--tick 1,2,3` (repeat the flag or comma-separate ids) marks transactions that appear on the statement and
+`--untick 1,2` removes the mark, until the difference is zero and the user confirms with `--yes`.
 
 **Undo** — only when the user asks to revert the last write: `fui undo --dry-run` shows what would
 be reverted, `fui undo --yes` applies it. `fui import undo BATCH` reverts a whole import.
 
-**Investments and assets** — `fui invest buy BTP2030 --account Broker --quantity 10 --price 101.2
---cash-account Cash --dry-run`; fix mistakes with `fui invest list` then `fui invest edit ID` or
+**Investments and assets** — create the security first with `fui security add BTP2030 --kind bond --ticker BTP2030 --currency EUR`
+(`--kind` and `--ticker` or `--isin` are required; `invest buy` fails on an unknown security), then
+`fui invest buy BTP2030 --account Broker --quantity 10 --price 101,2 --dry-run` (`--cash-account` is optional and must name an existing account); fix mistakes with `fui invest list` then `fui invest edit ID` or
 `fui invest rm ID`. `fui position list --by-security --json` gives totals per security,
 `fui asset value House --date 2026-12-31 ...` records a valuation and `fui asset link House
 Mortgage` ties it to its loan.
 
-**Restoring from a dump** — only on explicit request: `fui export --all --output ./dump` writes a
+**Restoring from a dump** — only on explicit request: `fui export --all --output ./dump` (JSON by default) writes a
 full dump (`./dump/dump.json`); `fui restore ./dump/dump.json --dry-run` previews restoring from a dump or backup, then
 `--yes`. `fui reset --keep-settings` starts over but keeps the configuration.
 

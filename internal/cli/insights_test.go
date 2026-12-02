@@ -155,12 +155,21 @@ func TestInsightsRunDismissAccept(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := runInsightCmd(t, deps, NewInsightsCmd, "insights", "--accept", keys["subscription"], "--json"); err != nil {
+	if err := runInsightCmd(t, deps, NewInsightsCmd, "insights", "--accept", keys["subscription"], "--no-input", "--json"); err == nil {
+		t.Fatal("accept without --yes under --no-input must fail")
+	}
+	out.Reset()
+	if err := runInsightCmd(t, deps, NewInsightsCmd, "insights", "--accept", keys["subscription"], "--yes", "--json"); err != nil {
 		t.Fatal(err)
 	}
 	var res map[string]any
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil || res["created"] != true {
 		t.Fatalf("accept = %s, %v", out, err)
+	}
+	out.Reset()
+	if err := runInsightCmd(t, deps, NewInsightsCmd, "insights", "--accept", keys["subscription"], "--yes"); err != nil ||
+		!strings.Contains(out.String(), "already accepted") {
+		t.Fatalf("re-accept = %q, %v", out, err)
 	}
 	out.Reset()
 	if err := runInsightCmd(t, deps, NewInsightsCmd, "insights", "--json"); err != nil || strings.TrimSpace(out.String()) != "[]" {

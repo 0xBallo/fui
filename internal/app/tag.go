@@ -134,7 +134,7 @@ func (s *Service) PlanRemoveTag(ctx context.Context, req RemoveTagRequest) (Remo
 		if err != nil {
 			return fmt.Errorf("list tags: %w", err)
 		}
-		tg, err := pickTag(tags, req.Tag)
+		tg, err := pickTagExact(tags, req.Tag)
 		if err != nil {
 			return err
 		}

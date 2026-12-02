@@ -74,3 +74,13 @@ func TestHelperCoverage(t *testing.T) {
 		t.Fatalf("expected parseSerialInt error")
 	}
 }
+
+func TestWidibaSDDIDsDifferAcrossCollections(t *testing.T) {
+	idx := map[string]int{}
+	a := widibaMovementID("2026-09-02", "Addebito Diretto Sdd", "Addebito Sdd N. MND4471 Enel", -9000, idx)
+	b := widibaMovementID("2026-10-02", "Addebito Diretto Sdd", "Addebito Sdd N. MND4471 Enel", -9110, idx)
+	c := widibaMovementID("2026-10-02", "Addebito Diretto Sdd", "Addebito Sdd N. MND4471 Enel", -9110, idx)
+	if a == b || b == c {
+		t.Fatalf("ids collide: %q %q %q", a, b, c)
+	}
+}

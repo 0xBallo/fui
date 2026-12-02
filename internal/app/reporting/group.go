@@ -96,7 +96,7 @@ func (a *Analytics) newGrouper(ctx context.Context, r app.Repos, by domain.Repor
 	case domain.GroupTag:
 	case domain.GroupWeek, domain.GroupMonth, domain.GroupYear:
 		gran, _ := by.Granularity()
-		ends, err := gran.BucketEnds(p, a.cfg.MonthStartDay)
+		ends, err := gran.BucketEndsWeekStart(p, a.cfg.MonthStartDay, a.weekStart())
 		if err != nil {
 			return nil, err
 		}

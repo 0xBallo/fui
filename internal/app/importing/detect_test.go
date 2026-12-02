@@ -8,6 +8,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/0xballo/fui/internal/app/importing"
+	"github.com/0xballo/fui/internal/config"
 	"github.com/0xballo/fui/internal/domain"
 )
 
@@ -30,7 +31,8 @@ func TestServiceDetectCSV(t *testing.T) {
 		file     string
 		wantErr  error
 	}{
-		{name: "ok", detector: &fakeDetector{sug: importing.CSVSuggestion{DateFormat: "DD/MM/YYYY"}}, file: "a.csv"},
+		{name: "ok", detector: &fakeDetector{sug: importing.CSVSuggestion{DateFormat: "DD/MM/YYYY", Profile: config.CSVProfile{DateColumn: "Date"}}}, file: "a.csv"},
+		{name: "not a statement", detector: &fakeDetector{sug: importing.CSVSuggestion{}}, file: "a.py", wantErr: domain.ErrInvalidValue},
 		{name: "detector error", detector: &fakeDetector{err: boom}, file: "a.csv", wantErr: boom},
 		{name: "no file", detector: &fakeDetector{}, wantErr: domain.ErrMissingField},
 		{name: "no detector", file: "a.csv", wantErr: domain.ErrMissingField},

@@ -23,7 +23,7 @@ type runtimeFlags struct {
 }
 
 // runtimeOf resolves the persistent flags of cmd. FUI_AGENT (Config.AgentMode) forces --no-input
-// and --json, per the agent-mode requirement of the technical spec.
+// and --json (unless --csv was given), per the agent-mode requirement of the technical spec.
 func runtimeOf(cmd *cobra.Command, deps *Deps) (runtimeFlags, error) {
 	isJSON, _ := cmd.Flags().GetBool("json")
 	isCSV, _ := cmd.Flags().GetBool("csv")
@@ -36,7 +36,9 @@ func runtimeOf(cmd *cobra.Command, deps *Deps) (runtimeFlags, error) {
 	verbose, _ := cmd.Flags().GetBool("verbose")
 	agent := deps.Config != nil && deps.Config.AgentMode
 	if agent {
-		isJSON, noInput = true, true
+		// Agent mode only changes the default: an explicit --csv still gets CSV.
+		noInput = true
+		isJSON = !isCSV
 	}
 	format := render.Table
 	switch {

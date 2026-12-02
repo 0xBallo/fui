@@ -38,7 +38,7 @@ func newTransferCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().String("from", "", "source account (required)")
 	cmd.Flags().String("to", "", "destination account (required)")
 	cmd.Flags().String("amount", "", "amount leaving the source account (required unless given positionally)")
-	cmd.Flags().String("dest-amount", "", "amount arriving, when the accounts differ in currency")
+	cmd.Flags().String("dest-amount", "", "amount arriving (required when the accounts differ in currency)")
 	cmd.Flags().String("fee", "", "fee charged on the source account")
 	cmd.Flags().String("date", "", "accounting date (default: today)")
 	cmd.Flags().String("description", "", "description (default: a generated one)")

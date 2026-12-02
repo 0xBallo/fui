@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/0xballo/fui/internal/app"
@@ -91,6 +92,45 @@ func TestMergeCategory(t *testing.T) {
 	}
 	_, err = e.svc.PlanRemoveCategory(ctx, app.RemoveCategoryRequest{Category: "bar"})
 	wantCode(t, err, domain.ErrNotFound)
+}
+
+func TestMergeCategoryRefusals(t *testing.T) {
+	e := categoryEnv(t)
+	ctx := t.Context()
+	e.category(t, "Salary", "income")
+	e.tx(t, app.AddTxRequest{Account: "A", Amount: "100", Category: "Salary"})
+
+	_, err := e.svc.PlanMergeCategory(ctx, app.MergeCategoryRequest{Source: "salary", Target: "dining"})
+	wantCode(t, err, domain.ErrInvalidValue)
+	// An unused source moves nothing, so the kinds do not matter.
+	_, err = e.svc.PlanMergeCategory(ctx, app.MergeCategoryRequest{Source: "unused", Target: "salary"})
+	wantNoErr(t, err)
+
+	cats, err := e.svc.ListCategories(ctx)
+	wantNoErr(t, err)
+	var bar domain.Category
+	for _, c := range cats {
+		if c.Name == "Bar" {
+			bar = c
+		}
+	}
+	eur, err := domain.ParseCurrency("EUR")
+	wantNoErr(t, err)
+	amount, err := domain.NewMoney(10000, eur)
+	wantNoErr(t, err)
+	budget, err := domain.NewBudget(domain.Budget{
+		Name: "Casa", Mode: domain.BudgetCap, Amount: amount, Targets: []domain.BudgetTarget{{CategoryID: bar.ID}},
+	})
+	wantNoErr(t, err)
+	e.with(t, func(r app.Repos) error {
+		_, err := r.Budgets().Insert(ctx, budget)
+		return err
+	})
+	_, err = e.svc.PlanMergeCategory(ctx, app.MergeCategoryRequest{Source: "bar", Target: "dining"})
+	wantCode(t, err, app.ErrInUse)
+	if err == nil || !strings.Contains(err.Error(), "Casa") {
+		t.Errorf("err = %v, want it to name the budget", err)
+	}
 }
 
 func TestRemoveCategory(t *testing.T) {

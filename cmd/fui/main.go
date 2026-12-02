@@ -87,7 +87,13 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		catchUp(ctx, logger, cfg, appClock, deps, args)
 	}
 
-	logger.Debug("executing command", "args", args)
+	// Arguments carry amounts, descriptions and payees: only the verb is logged unless the user
+	// opted in with FUI_LOG_SENSITIVE.
+	if cfg.LogSensitive {
+		logger.Debug("executing command", "args", args)
+	} else {
+		logger.Debug("executing command", "verb", firstVerb(args), "argc", len(args))
+	}
 	return cli.Execute(ctx, deps, args)
 }
 
@@ -152,7 +158,9 @@ func bootstrap(args []string) (*config.Config, *slog.Logger, io.Closer, error) {
 		Flags:   config.Flags{DBPath: dbFlag, Verbose: verboseFlag},
 	})
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("resolve configuration: %w", err)
+		return nil, nil, nil, &domain.Error{
+			Code: app.CodeInvalidConfig, Message: fmt.Sprintf("resolve configuration: %v", err),
+		}
 	}
 	logger, closeLog, err := logging.Setup(cfg.LogPath, logging.Options{
 		Level:        logging.ParseLevel(cfg.LogLevel),
@@ -189,6 +197,7 @@ func wireStore(ctx context.Context, cfg *config.Config, appClock app.Clock, deps
 	}
 	deps.Service = app.New(store, appClock, store, app.Config{
 		Locale: domain.Locale(cfg.Locale), BaseCurrency: baseCurrency, Modules: modules,
+		MonthStartDay: cfg.MonthStartDay,
 	})
 	rep, err := newReporting(store, store, appClock, cfg, baseCurrency)
 	if err != nil {
@@ -236,7 +245,7 @@ func tuiConfig(cfg *config.Config, deps *cli.Deps, store *sqlite.Store, clk app.
 	set := modules()
 	analytics := func() *reporting.Analytics {
 		return reporting.NewAnalytics(store, clk, store, reporting.Config{
-			Locale: loc, BaseCurrency: base, MonthStartDay: cfg.MonthStartDay,
+			Locale: loc, BaseCurrency: base, MonthStartDay: cfg.MonthStartDay, WeekStartSunday: cfg.WeekStart == config.WeekStartSunday,
 			Horizon: string(cfg.Forecast.Horizon), MinBalance: cfg.Forecast.MinBalance, Modules: modules(),
 		})
 	}
@@ -329,12 +338,13 @@ func newReporting(
 	}
 	runway = runway.WithModules(modules)
 	analytics := reporting.NewAnalytics(store, clk, source, reporting.Config{
-		Locale:        domain.Locale(cfg.Locale),
-		BaseCurrency:  baseCurrency,
-		MonthStartDay: cfg.MonthStartDay,
-		Horizon:       string(cfg.Forecast.Horizon),
-		MinBalance:    cfg.Forecast.MinBalance,
-		Modules:       modules,
+		Locale:          domain.Locale(cfg.Locale),
+		BaseCurrency:    baseCurrency,
+		MonthStartDay:   cfg.MonthStartDay,
+		WeekStartSunday: cfg.WeekStart == config.WeekStartSunday,
+		Horizon:         string(cfg.Forecast.Horizon),
+		MinBalance:      cfg.Forecast.MinBalance,
+		Modules:         modules,
 	})
 	return cli.Reporting{Spending: spending, CashFlow: cashFlow, Runway: runway, Analytics: analytics}, nil
 }

@@ -16,9 +16,11 @@ type SplitRowRequest struct {
 
 // SplitTxRequest divides transaction ID into Rows, each assigned its own category; the sum of
 // Rows must equal the transaction's amount.
+// Splitting a reconciled transaction needs ConfirmReconciled.
 type SplitTxRequest struct {
-	ID   domain.TransactionID
-	Rows []SplitRowRequest
+	ID                domain.TransactionID
+	Rows              []SplitRowRequest
+	ConfirmReconciled bool
 }
 
 // SplitTxPlan is the plan to replace the splits of ID with Rows.
@@ -35,6 +37,9 @@ func (s *Service) PlanSplitTx(ctx context.Context, req SplitTxRequest) (SplitTxP
 		tx, err := r.Transactions().Get(ctx, req.ID)
 		if err != nil {
 			return fmt.Errorf("transaction %d: %w", req.ID, err)
+		}
+		if err := checkReconciled(tx, req.ConfirmReconciled); err != nil {
+			return err
 		}
 		_, cats, err := loadNames(ctx, r)
 		if err != nil {
@@ -85,16 +90,30 @@ func (s *Service) ApplySplitTx(ctx context.Context, p SplitTxPlan) error {
 }
 
 // UnsplitTxRequest removes the split rows of ID, leaving it with a single category again.
+// Unsplitting a reconciled transaction needs ConfirmReconciled.
 type UnsplitTxRequest struct {
-	ID domain.TransactionID
+	ID                domain.TransactionID
+	ConfirmReconciled bool
 }
 
 // PlanUnsplitTx plans clearing the split rows of ID.
 func (s *Service) PlanUnsplitTx(ctx context.Context, req UnsplitTxRequest) (SplitTxPlan, error) {
 	var out SplitTxPlan
 	err := s.store.Read(ctx, func(r Repos) error {
-		if _, err := r.Transactions().Get(ctx, req.ID); err != nil {
+		tx, err := r.Transactions().Get(ctx, req.ID)
+		if err != nil {
 			return fmt.Errorf("transaction %d: %w", req.ID, err)
+		}
+		if err := checkReconciled(tx, req.ConfirmReconciled); err != nil {
+			return err
+		}
+		rows, err := r.Splits().SplitsOf(ctx, req.ID)
+		if err != nil {
+			return fmt.Errorf("splits of %d: %w", req.ID, err)
+		}
+		if len(rows) == 0 {
+			return newError(domain.ErrInvalidValue, map[string]any{"field": "id", "reason": "not_split"},
+				"transaction %d is not split", req.ID)
 		}
 		out = SplitTxPlan{ID: req.ID}
 		out.Changes = append(out.Changes, Change{

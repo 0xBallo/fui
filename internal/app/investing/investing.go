@@ -94,8 +94,16 @@ func (s *Service) date(in string) (domain.Date, error) {
 	return d, nil
 }
 
+// write runs fn in one transaction and journals an undo barrier after it: these writes are not
+// undoable, and "fui undo" must not silently revert an older operation instead.
 func (s *Service) write(ctx context.Context, fn func(app.Repos) error) error {
-	if err := s.store.WithTx(ctx, fn); err != nil {
+	err := s.store.WithTx(ctx, func(r app.Repos) error {
+		if err := fn(r); err != nil {
+			return err
+		}
+		return app.JournalBarrier(ctx, r, s.clock, "invest")
+	})
+	if err != nil {
 		return fmt.Errorf("apply: %w", err)
 	}
 	return nil
@@ -192,6 +200,7 @@ func (s *Service) PlanAddSecurity(ctx context.Context, req AddSecurityRequest) (
 	}
 	sec, err := domain.NewSecurity(domain.Security{
 		Name: req.Name, Ticker: req.Ticker, ISIN: req.ISIN, Kind: kind, Currency: cur, QuantityScale: scale,
+		PriceScale: domain.MaxQuantityScale, // manual prices keep 8 decimals whatever the kind
 	})
 	if err != nil {
 		return AddSecurityPlan{}, err
@@ -405,7 +414,7 @@ func (s *Service) buildOp(ctx context.Context, r app.Repos, req OpRequest, d dom
 	if err != nil {
 		return OpPlan{}, err
 	}
-	qty, err := domain.ParseQuantity(req.Quantity, sec.QuantityScale)
+	qty, err := domain.ParseQuantityLocale(req.Quantity, sec.QuantityScale, s.cfg.Locale)
 	if err != nil {
 		return OpPlan{}, fmt.Errorf("quantity: %w", err)
 	}
@@ -441,6 +450,12 @@ func (s *Service) buildOp(ctx context.Context, r app.Repos, req OpRequest, d dom
 	cash, err := findAccount(ctx, r, req.CashAccount)
 	if err != nil {
 		return OpPlan{}, err
+	}
+	if !cash.Kind.IsLiquidity() {
+		return OpPlan{}, &domain.Error{
+			Code: domain.CodeInvalidValue, Details: map[string]any{"field": "cash-account"},
+			Message: fmt.Sprintf("cash account %q is a %s account, not a liquidity account", cash.Name, cash.Kind),
+		}
 	}
 	tx, err := cashTx(sec, cash, op)
 	if err != nil {
@@ -756,5 +771,5 @@ func (s *Service) toBase(ctx context.Context, r app.Repos, m domain.Money, d dom
 	if err != nil {
 		return domain.Money{}, fmt.Errorf("look up %s rate: %w", m.Currency(), err)
 	}
-	return domain.Convert(m, fx.Rate, base)
+	return domain.ConvertToBase(m, fx.Rate, base)
 }

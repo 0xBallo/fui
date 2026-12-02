@@ -84,8 +84,16 @@ func (s *Service) month(in string) (domain.Period, error) {
 	return domain.MonthPeriod(d, s.cfg.MonthStartDay)
 }
 
+// write runs fn in one transaction and journals an undo barrier after it: these writes are not
+// undoable, and "fui undo" must not silently revert an older operation instead.
 func (s *Service) write(ctx context.Context, fn func(app.Repos) error) error {
-	if err := s.store.WithTx(ctx, fn); err != nil {
+	err := s.store.WithTx(ctx, func(r app.Repos) error {
+		if err := fn(r); err != nil {
+			return err
+		}
+		return app.JournalBarrier(ctx, r, s.clock, "budget")
+	})
+	if err != nil {
 		return fmt.Errorf("apply: %w", err)
 	}
 	return nil
@@ -169,11 +177,8 @@ func (s *Service) fill(ctx context.Context, r app.Repos, b *domain.Budget, req S
 			return err
 		}
 	}
-	if req.Month != "" && req.Amount == "" {
-		return &domain.Error{
-			Code: domain.CodeMissingField, Message: "amount is required for a month override",
-			Details: map[string]any{"field": "amount"},
-		}
+	if err := checkMonthAmount(req); err != nil {
+		return err
 	}
 	if isNew {
 		b.Carry = true
@@ -194,7 +199,9 @@ func (s *Service) fill(ctx context.Context, r app.Repos, b *domain.Budget, req S
 		return err
 	}
 	if isNew {
-		b.Amount = amount
+		if err := s.monthOnlyDefaults(b, req); err != nil {
+			return err
+		}
 	}
 	key, err := b.PeriodFor(p.From(), s.cfg.MonthStartDay)
 	if err != nil {
@@ -206,6 +213,31 @@ func (s *Service) fill(ctx context.Context, r app.Repos, b *domain.Budget, req S
 	}
 	ov[domain.MonthKeyOf(key)] = amount
 	b.Overrides = ov
+	return nil
+}
+
+// checkMonthAmount rejects a month override without an amount.
+func checkMonthAmount(req SetRequest) error {
+	if req.Month != "" && req.Amount == "" {
+		return &domain.Error{
+			Code: domain.CodeMissingField, Message: "amount is required for a month override",
+			Details: map[string]any{"field": "amount"},
+		}
+	}
+	return nil
+}
+
+// monthOnlyDefaults makes a budget created for one month apply to that month only: zero default
+// amount and no carry from months before it existed (unless the caller asked for carry explicitly).
+func (s *Service) monthOnlyDefaults(b *domain.Budget, req SetRequest) error {
+	zero, err := s.money("0")
+	if err != nil {
+		return err
+	}
+	b.Amount = zero
+	if req.Carry == nil {
+		b.Carry = false
+	}
 	return nil
 }
 

@@ -28,7 +28,7 @@ func newLoanEventCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().String("from", "", "alias of --date")
 	cmd.Flags().String("rate", "", "new annual nominal rate as a percentage (rate_change, renegotiation)")
 	cmd.Flags().Int("term-months", 0, "new remaining term in months (renegotiation, optional)")
-	cmd.Flags().String("prepaid", "", "amount prepaid (prepayment)")
+	cmd.Flags().String("prepaid", "", "amount prepaid (prepayment; records the new schedule only: book the cash as a transfer to the loan account)")
 	cmd.Flags().String("mode", "", "reduce_installment or reduce_term (prepayment)")
 	return cmd
 }

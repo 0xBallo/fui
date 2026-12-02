@@ -356,10 +356,10 @@ func seedList(t *testing.T, f *fixture) (a, b domain.Account, newest []domain.Tr
 		}
 		newest = append([]domain.Transaction{f.tx(t, tx)}, newest...)
 	}
-	// Order is (date desc, id asc): the date sort of TxFilter.Less, descending.
+	// Order is (date desc, id desc): the date sort of TxFilter.Less, descending.
 	for i := range newest {
 		for j := i + 1; j < len(newest); j++ {
-			if newest[j].Date.After(newest[i].Date) || (newest[j].Date == newest[i].Date && newest[j].ID < newest[i].ID) {
+			if newest[j].Date.After(newest[i].Date) || (newest[j].Date == newest[i].Date && newest[j].ID > newest[i].ID) {
 				newest[i], newest[j] = newest[j], newest[i]
 			}
 		}

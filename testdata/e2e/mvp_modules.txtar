@@ -14,7 +14,8 @@ stdout 'ai, budget, core, recurring, simulations'
 ! exec fui module disable recurring
 stderr 'confirmation required'
 exec fui module disable recurring --yes
-stdout 'Enabled modules: budget, core'
+stdout 'Disabled: .*recurring'
+stdout 'Now enabled: budget, core'
 ! exec fui recurring list --json
 stderr '"code":"module_disabled"'
 ! exec fui forecast

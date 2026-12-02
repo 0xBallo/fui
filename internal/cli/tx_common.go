@@ -44,14 +44,10 @@ func writeNotices(deps *Deps, notices []string) error {
 	return nil
 }
 
-// writeTxChange is writeChange for tx add and edit: on a dry run the notices are printed too
-// (stderr in human mode; the plan carries them with --json).
+// writeTxChange is writeChange for tx add and edit. On a dry run the plan alone is shown: the
+// "created ..." notices would claim side effects that did not happen, and the plan already lists
+// the payee/tag creations (with --json it also carries the notices).
 func writeTxChange(cmd *cobra.Command, deps *Deps, rt runtimeFlags, plan app.Plan, apply func() error) error {
-	if rt.dryRun && rt.format != render.JSON {
-		if err := writeNotices(deps, plan.Notices); err != nil {
-			return err
-		}
-	}
 	return writeChange(cmd, deps, rt, plan, apply)
 }
 

@@ -47,6 +47,10 @@ func opLineRows(lines []investing.OpLine, loc domain.Locale, machine bool) Rows 
 		if machine {
 			date, price, fees = FormatDateMachine(op.Date), op.UnitPrice.String(), FormatMoneyMachine(op.Fees)
 		}
+		qty := FormatQuantity(op.Quantity, loc)
+		if machine {
+			qty = op.Quantity.String()
+		}
 		cash := ""
 		if op.CashTx != 0 {
 			cash = fmt.Sprint(op.CashTx)
@@ -54,7 +58,7 @@ func opLineRows(lines []investing.OpLine, loc domain.Locale, machine bool) Rows 
 			cash = "-"
 		}
 		t.Body = append(t.Body, []string{
-			fmt.Sprint(op.ID), date, string(op.Kind), l.Account.Name, l.Security.Name, op.Quantity.String(),
+			fmt.Sprint(op.ID), date, string(op.Kind), l.Account.Name, l.Security.Name, qty,
 			price, fees, op.UnitPrice.Currency().Code(), cash,
 		})
 	}
@@ -110,7 +114,9 @@ func securityPositionRows(lines []investing.SecurityPositionLine, loc domain.Loc
 	}
 	for _, l := range lines {
 		cost, value, unreal := FormatMoney(l.CostBasis, loc), "-", "-"
+		qty := FormatQuantity(l.Quantity, loc)
 		if machine {
+			qty = l.Quantity.String()
 			cost, value, unreal = FormatMoneyMachine(l.CostBasis), "", ""
 		}
 		if l.HasPrice {
@@ -121,7 +127,7 @@ func securityPositionRows(lines []investing.SecurityPositionLine, loc domain.Loc
 			}
 		}
 		t.Body = append(t.Body, []string{
-			l.Security.Name, string(l.Security.Kind), l.Quantity.String(), fmt.Sprint(l.Accounts),
+			l.Security.Name, string(l.Security.Kind), qty, fmt.Sprint(l.Accounts),
 			l.CostBasis.Currency().Code(), cost, value, unreal,
 		})
 	}

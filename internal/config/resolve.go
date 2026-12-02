@@ -216,6 +216,11 @@ func applyEnvExtended(cfg *Config, env EnvLookup) error {
 		cfg.Connectors.Timeout = d
 	}
 	if v := env("FUI_LOG"); v != "" {
+		switch strings.ToLower(v) {
+		case "debug", "info", "warn", "warning", "error":
+		default:
+			return inputErrorf("invalid value for FUI_LOG: %q (allowed: debug, info, warn, error)", v)
+		}
 		cfg.LogLevel = v
 	}
 	if v := env("FUI_LOG_SENSITIVE"); v != "" {

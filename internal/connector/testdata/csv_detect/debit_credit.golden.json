@@ -11,7 +11,8 @@
     "DateFormat": "DD-MM-YY",
     "DecimalSeparator": ",",
     "SkipRows": 0,
-    "TargetAccount": ""
+    "TargetAccount": "",
+    "Currency": ""
   },
   "delimiter": 59,
   "date_format": "DD-MM-YY",

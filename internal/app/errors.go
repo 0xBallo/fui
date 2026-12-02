@@ -20,12 +20,14 @@ const (
 	CodeInUse domain.Code = "in_use"
 	// CodeModuleDisabled means a command requires a disabled module.
 	CodeModuleDisabled domain.Code = "module_disabled"
+	// CodeInvalidConfig means the configuration file or an FUI_* environment value cannot be used.
+	CodeInvalidConfig domain.Code = "invalid_config"
 )
 
 // Codes returns every app-level error code, for the CLI's exhaustive exit-code mapping test.
 func Codes() []domain.Code {
 	return []domain.Code{
-		CodeConfirmationRequired, CodeRateMissing, CodeAlreadyExists, CodeInUse, CodeModuleDisabled,
+		CodeConfirmationRequired, CodeRateMissing, CodeAlreadyExists, CodeInUse, CodeModuleDisabled, CodeInvalidConfig,
 	}
 }
 

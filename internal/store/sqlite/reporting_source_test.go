@@ -72,7 +72,7 @@ func TestReportingSourceBasics(t *testing.T) {
 		if txErr != nil {
 			return txErr
 		}
-		rate, rateErr := domain.NewRate(900_000_000) // 1 USD = 0.9 EUR
+		rate, rateErr := domain.NewRate(1_250_000_000) // 1 EUR = 1.25 USD
 		if rateErr != nil {
 			return rateErr
 		}
@@ -123,7 +123,7 @@ func TestReportingSourceBasics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FXRateOnOrBefore: %v", err)
 	}
-	if fxRate.Scaled() != 900_000_000 {
-		t.Fatalf("fx rate = %d, want 900000000", fxRate.Scaled())
+	if fxRate.Scaled() != 800_000_000 {
+		t.Fatalf("fx rate = %d, want 800000000", fxRate.Scaled())
 	}
 }

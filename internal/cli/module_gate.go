@@ -39,6 +39,11 @@ func configureModuleCommands(root *cobra.Command, deps *Deps) error {
 		}
 		if !enabled.Has(id) {
 			cmd.Hidden = true
+			if !cmd.Runnable() {
+				// A bare group would print its help and exit 0; making it runnable lets the
+				// root PersistentPreRunE gate fail it with module_disabled.
+				cmd.RunE = func(*cobra.Command, []string) error { return nil }
+			}
 		}
 		return nil
 	})

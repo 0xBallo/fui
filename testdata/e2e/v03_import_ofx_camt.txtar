@@ -21,10 +21,10 @@ stdout '"items":\[\]'
 
 # CAMT.053: two statements, one account each.
 exec fui import stmt.xml --connector camt --create-accounts --yes --json
-stdout '"batch_id":1,"transactions":2,"accounts":1'
+stdout '"batch_id":2,"transactions":2,"accounts":1'
 exec fui import stmt.xml --connector camt --dry-run --json
 stdout '"counts":\{"new":0,"duplicate":2,'
-exec fui import undo 1 --yes --json
+exec fui import undo 2 --yes --json
 stdout '"removed_transactions":2'
 
 # fui undo reverts the last transaction write.

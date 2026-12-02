@@ -215,11 +215,25 @@ func build(ctx context.Context, r app.Repos, name string, prio int, enabled bool
 	return domain.NewRule(domain.Rule{Name: name, Priority: prio, Enabled: enabled, Conditions: conds, Actions: acts})
 }
 
+// any reports whether c sets at least one condition; without one a rule would match everything.
+func (c ConditionsSpec) any() bool {
+	text := func(s string) bool { return strings.TrimSpace(s) != "" }
+	sign := strings.ToLower(strings.TrimSpace(c.Sign))
+	return text(c.DescriptionContains) || text(c.DescriptionEquals) || text(c.HintContains) || text(c.HintEquals) ||
+		c.MinAbsMinor != nil || c.MaxAbsMinor != nil || (sign != "" && sign != "any") || len(c.Accounts) > 0
+}
+
 func conditions(ctx context.Context, r app.Repos, c ConditionsSpec) (domain.RuleConditions, error) {
 	out := domain.RuleConditions{
 		DescriptionContains: c.DescriptionContains, DescriptionEquals: c.DescriptionEquals,
 		HintContains: c.HintContains, HintEquals: c.HintEquals,
 		Amount: domain.RuleAmountRange{MinAbsMinor: c.MinAbsMinor, MaxAbsMinor: c.MaxAbsMinor, Sign: domain.RuleAmountSign(strings.ToLower(c.Sign))},
+	}
+	if !c.any() {
+		return out, &domain.Error{
+			Code: domain.CodeMissingField, Message: "missing conditions: a rule needs at least one condition",
+			Details: map[string]any{"field": "conditions"},
+		}
 	}
 	if len(c.Accounts) == 0 {
 		return out, nil

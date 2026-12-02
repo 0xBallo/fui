@@ -176,6 +176,9 @@ func runLegacyReport(cmd *cobra.Command, deps *Deps, name string) error {
 	if err != nil {
 		return err
 	}
+	if legacyFilterChanged(cmd) {
+		return runFilteredLegacyReport(cmd, deps, rt, name, period)
+	}
 	names, _ := cmd.Flags().GetStringArray("account")
 	accountIDs, err := resolveAccountIDs(ctx, deps, names)
 	if err != nil {
@@ -209,6 +212,41 @@ func runLegacyReport(cmd *cobra.Command, deps *Deps, name string) error {
 			Details: map[string]any{"field": "report", "value": name},
 		}
 	}
+}
+
+// legacyFilterChanged reports whether a filter other than --account was given: the legacy
+// reports only know accounts, the rest needs the analytics row filter.
+func legacyFilterChanged(cmd *cobra.Command) bool {
+	for _, name := range reportFilterFlagNames {
+		if f := cmd.Flags().Lookup(name); name != "account" && f != nil && f.Changed {
+			return true
+		}
+	}
+	return false
+}
+
+// runFilteredLegacyReport runs categories (spending by category) or cashflow (by month) through
+// the analytics reports so every transaction filter applies; the output is the grouped report.
+func runFilteredLegacyReport(cmd *cobra.Command, deps *Deps, rt runtimeFlags, name string, period domain.Period) error {
+	analytics, err := requireAnalytics(deps)
+	if err != nil {
+		return err
+	}
+	filter, err := readReportFilter(cmd)
+	if err != nil {
+		return err
+	}
+	req := reporting.ReportRequest{Period: period, Filter: filter}
+	run := analytics.Spending
+	if name == "cashflow" {
+		run = analytics.CashFlow
+	}
+	out, err := run(cmd.Context(), req)
+	if err != nil {
+		return err
+	}
+	chart, _ := cmd.Flags().GetBool("chart")
+	return render.WriteGroupedReport(deps.Stdout, rt.format, deps.Locale(), rt.color, out, chart)
 }
 
 func newReportRmCmd(deps *Deps) *cobra.Command {

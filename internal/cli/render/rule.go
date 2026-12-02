@@ -338,8 +338,17 @@ func ruleApplyRows(plan rules.ApplyPlan) Rows {
 	return t
 }
 
-// WriteRuleApplyPlan renders `rule apply` preview/result.
+// WriteRuleApplyPlan renders the `rule apply` preview (--dry-run or confirmation): "Would apply".
 func WriteRuleApplyPlan(w io.Writer, f Format, plan rules.ApplyPlan) error {
+	return writeRuleApply(w, f, plan, "Would apply to")
+}
+
+// WriteRuleApplyResult renders what `rule apply` wrote: "Applied to".
+func WriteRuleApplyResult(w io.Writer, f Format, plan rules.ApplyPlan) error {
+	return writeRuleApply(w, f, plan, "Applied to")
+}
+
+func writeRuleApply(w io.Writer, f Format, plan rules.ApplyPlan, verb string) error {
 	if f == JSON {
 		return WriteJSON(w, ruleApplyDTO(plan))
 	}
@@ -349,13 +358,8 @@ func WriteRuleApplyPlan(w io.Writer, f Format, plan rules.ApplyPlan) error {
 	if err := WriteTable(w, ruleApplyRows(plan), false); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "Applied to %d transaction(s), skipped reconciled: %d\n", len(plan.Effects), plan.Skipped); err != nil {
+	if _, err := fmt.Fprintf(w, "%s %d transaction(s), skipped reconciled: %d\n", verb, len(plan.Effects), plan.Skipped); err != nil {
 		return fmt.Errorf("write rule-apply summary: %w", err)
-	}
-	if plan.Bulk {
-		if _, err := fmt.Fprintln(w, "This is a bulk change: it needs --yes or a confirmation."); err != nil {
-			return fmt.Errorf("write rule-apply bulk note: %w", err)
-		}
 	}
 	return nil
 }

@@ -19,6 +19,9 @@ type Config struct {
 	Location     *time.Location // zone that defines "today"; default time.Local
 	BaseCurrency domain.Currency
 	Modules      module.Set // enabled modules; gates wallet accounts on crypto
+	// MonthStartDay is the first day of an accounting month (1..31); 0 means 1. It makes
+	// ListTxRequest.Month cover the same window as reports and budgets.
+	MonthStartDay int
 }
 
 // Service runs the use cases over a Store.
@@ -121,6 +124,24 @@ func pickTag(tags []domain.Tag, ref string) (domain.Tag, error) {
 		return domain.Tag{}, fmt.Errorf("tag: %w", err)
 	}
 	return tags[i], nil
+}
+
+// pickTagExact resolves ref among tags by case-insensitive exact name only: destructive commands
+// must never fall back to a prefix or substring match (a repeated rm would delete another tag).
+func pickTagExact(tags []domain.Tag, ref string) (domain.Tag, error) {
+	var exact []domain.Tag
+	var names []string
+	for _, tg := range tags {
+		if equalNames(tg.Name, strings.TrimSpace(ref)) {
+			exact = append(exact, tg)
+			names = append(names, tg.Name)
+		}
+	}
+	i, err := domain.Resolve(ref, names)
+	if err != nil {
+		return domain.Tag{}, fmt.Errorf("tag: %w", err)
+	}
+	return exact[i], nil
 }
 
 // pickPayee resolves a user-typed payee reference among payees.

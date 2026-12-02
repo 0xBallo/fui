@@ -76,11 +76,20 @@ func TestSetCreatesFromCategoryName(t *testing.T) {
 	}
 }
 
+func TestSetNewMonthKeepsExplicitCarry(t *testing.T) {
+	e := newEnv(t)
+	s := svc(e, domain.BudgetCap)
+	b := set(t, s, budgeting.SetRequest{Name: "Food", Amount: "50", Month: "2026-11", Carry: ptr(true)})
+	if !b.Carry {
+		t.Errorf("explicit carry lost: %+v", b)
+	}
+}
+
 func TestSetMonthOverride(t *testing.T) {
 	e := newEnv(t)
 	s := svc(e, domain.BudgetCap)
 	b := set(t, s, budgeting.SetRequest{Name: "Food", Amount: "400", Month: "2026-11"})
-	if b.Amount.Minor() != 40000 || b.Overrides[domain.MonthKey{Year: 2026, Month: 11}].Minor() != 40000 {
+	if b.Amount.Minor() != 0 || b.Carry || b.Overrides[domain.MonthKey{Year: 2026, Month: 11}].Minor() != 40000 {
 		t.Errorf("new with month = %+v", b)
 	}
 

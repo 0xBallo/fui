@@ -26,7 +26,24 @@ const (
 	OpKindRulesApply   = "rules.apply"
 	OpKindRecurConfirm = "recurring.confirm"
 	OpKindLoanConfirm  = "loan.confirm"
+
+	// OpKindBarrier marks a write that cannot be undone (invest, security, budget): it keeps an
+	// older entry from being undone as if it were the last operation.
+	OpKindBarrier = "barrier"
 )
+
+// JournalBarrier appends a barrier entry named what (the write that happened), inside the write's
+// own transaction.
+func JournalBarrier(ctx context.Context, r Repos, clock Clock, what string) error {
+	b, err := json.Marshal(map[string]string{"what": what})
+	if err != nil {
+		return fmt.Errorf("journal barrier: %w", err)
+	}
+	if _, err := r.OpLog().Append(ctx, OpEntry{Kind: OpKindBarrier, Payload: string(b), CreatedAt: clock.Now()}); err != nil {
+		return fmt.Errorf("journal barrier: %w", err)
+	}
+	return nil
+}
 
 // UndoField names a transaction field a journal entry may own: an entry with a mask only compares
 // and restores those fields, so later edits of the other fields survive an undo.
@@ -88,8 +105,14 @@ type txState struct {
 	Batch         int64
 	Group         int64
 	Recurrence    int64
-	Tags          []int64
-	Splits        []splitState
+	// CategoryHint and CounterpartyIBAN are source data no edit changes, but a restore must write them back.
+	CategoryHint     string
+	CounterpartyIBAN string
+	Raw              string
+	OriginalMinor    int64
+	OriginalCurrency string
+	Tags             []int64
+	Splits           []splitState
 }
 
 // undoPayload holds the affected transactions before and after the operation: Before is empty
@@ -144,6 +167,7 @@ func snapshot(ctx context.Context, r Repos, ids ...domain.TransactionID) ([]txSt
 			Description: t.Description, Notes: t.Notes, Category: int64(t.CategoryID),
 			Status: string(t.Status), Kind: string(t.Kind), ExternalID: t.ExternalID, Fingerprint: t.Fingerprint,
 			Batch: int64(t.ImportBatchID), Group: int64(t.TransferGroupID), Recurrence: int64(t.RecurrenceID),
+			CategoryHint: t.CategoryHint, CounterpartyIBAN: t.CounterpartyIBAN, Raw: t.Raw,
 			Tags: make([]int64, 0, len(tags)), Splits: make([]splitState, 0, len(rows)),
 		}
 		for _, tg := range tags {
@@ -151,6 +175,9 @@ func snapshot(ctx context.Context, r Repos, ids ...domain.TransactionID) ([]txSt
 		}
 		for _, sp := range rows {
 			st.Splits = append(st.Splits, splitState{Category: int64(sp.Category), Minor: sp.Amount.Minor(), Note: sp.Note})
+		}
+		if t.Original != nil {
+			st.OriginalMinor, st.OriginalCurrency = t.Original.Minor(), t.Original.Currency().Code()
 		}
 		out = append(out, st)
 	}
@@ -172,6 +199,18 @@ func (st txState) transaction() (domain.Transaction, error) {
 		Notes: st.Notes, Status: domain.TxStatus(st.Status), Kind: domain.TxKind(st.Kind),
 		ExternalID: st.ExternalID, Fingerprint: st.Fingerprint, ImportBatchID: domain.ImportBatchID(st.Batch),
 		TransferGroupID: domain.TransferGroupID(st.Group), RecurrenceID: domain.RecurrenceID(st.Recurrence),
+		CategoryHint: st.CategoryHint, CounterpartyIBAN: st.CounterpartyIBAN, Raw: st.Raw,
+	}
+	if st.OriginalCurrency != "" {
+		oc, err := domain.ParseCurrency(st.OriginalCurrency)
+		if err != nil {
+			return domain.Transaction{}, fmt.Errorf("original currency: %w", err)
+		}
+		om, err := domain.NewMoney(st.OriginalMinor, oc)
+		if err != nil {
+			return domain.Transaction{}, fmt.Errorf("original amount: %w", err)
+		}
+		t.Original = &om
 	}
 	for _, f := range []struct {
 		dst *domain.Date
@@ -281,6 +320,9 @@ func hasField(mask []string, f UndoField) bool {
 // sameState compares a and b on the masked fields only; an empty mask compares everything.
 func sameState(a, b txState, mask []string) bool {
 	if len(mask) == 0 {
+		// Journal entries written before the source fields were captured lack them: ignore both.
+		a.CategoryHint, a.CounterpartyIBAN, a.Raw, a.OriginalMinor, a.OriginalCurrency = "", "", "", 0, ""
+		b.CategoryHint, b.CounterpartyIBAN, b.Raw, b.OriginalMinor, b.OriginalCurrency = "", "", "", 0, ""
 		return reflect.DeepEqual(a, b)
 	}
 	return (!hasField(mask, UndoFieldCategory) || a.Category == b.Category) &&
@@ -366,6 +408,10 @@ func (s *Service) PlanUndo(ctx context.Context) (UndoPlan, error) {
 		e, err := r.OpLog().Latest(ctx)
 		if err != nil {
 			return fmt.Errorf("nothing to undo: %w", err)
+		}
+		if e.Kind == OpKindBarrier {
+			return newError(domain.ErrInvalidValue, map[string]any{"reason": "not_undoable"},
+				"the last operation is not undoable (invest, security and budget writes are not journaled)")
 		}
 		p, err := decodeUndo(e)
 		if err != nil {

@@ -42,6 +42,10 @@ func NewRoot(deps *Deps) *cobra.Command {
 	registerPersistentFlags(root)
 	root.PersistentPreRunE = moduleGate(deps)
 	addTopLevelModuleCommands(root, topLevelCommands(deps))
+	help := newHelpJSONCmd(deps)
+	annotateModule(help, module.Core)
+	root.SetHelpCommand(help) // cobra would otherwise add its own "help" next to ours
+	rejectUnknownSubcommands(root)
 	if err := configureDynamicCompletions(root, deps); err != nil {
 		root.PersistentPreRunE = func(*cobra.Command, []string) error { return err }
 	}
@@ -82,7 +86,6 @@ func topLevelCommands(deps *Deps) []topLevelModuleCommand {
 		{command: newRestoreCmd(deps), module: module.Core},
 		{command: newResetCmd(deps), module: module.Core},
 		{command: newConfigCmd(deps), module: module.Core},
-		{command: newHelpJSONCmd(deps), module: module.Core},
 		{command: newForecastCmd(deps), module: module.Recurring},
 		{command: newReportCmdWithCompare(deps), module: module.Core},
 		{command: newKPICmd(deps), module: module.Core},
@@ -112,6 +115,24 @@ func addTopLevelModuleCommands(root *cobra.Command, entries []topLevelModuleComm
 	for _, entry := range entries {
 		annotateModule(entry.command, entry.module)
 		root.AddCommand(entry.command)
+	}
+}
+
+// rejectUnknownSubcommands makes every bare command group (subcommands but no action of its own)
+// fail with a usage error on an unknown subcommand, instead of cobra's default of printing the
+// group's help and exiting 0. With no argument the group still prints its help.
+func rejectUnknownSubcommands(cmd *cobra.Command) {
+	for _, c := range cmd.Commands() {
+		rejectUnknownSubcommands(c)
+	}
+	if cmd.Parent() == nil || cmd.Runnable() || !cmd.HasSubCommands() {
+		return
+	}
+	cmd.RunE = func(c *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return newUsageError(fmt.Errorf("unknown command %q for %q", args[0], c.CommandPath()))
+		}
+		return c.Help()
 	}
 }
 
@@ -157,6 +178,11 @@ func Execute(ctx context.Context, deps *Deps, args []string) int {
 	}
 	rt, rtErr := runtimeOf(ran, deps)
 	asJSON := rtErr == nil && rt.format == render.JSON
+	if rtErr != nil {
+		// Conflicting flags: the format cannot be resolved, so fall back to agent mode or an explicit --json.
+		jsonFlag, _ := ran.Flags().GetBool("json")
+		asJSON = jsonFlag || (deps.Config != nil && deps.Config.AgentMode)
+	}
 	if werr := render.WriteError(deps.Stderr, asJSON, err); werr != nil {
 		fmt.Fprintln(deps.Stderr, err) //nolint:errcheck // last-resort fallback, stderr itself is failing
 	}

@@ -14,15 +14,16 @@ import (
 
 // Config holds the settings the analytics use cases depend on.
 type Config struct {
-	Locale        domain.Locale   // amount input format; default en-US
-	BaseCurrency  domain.Currency // totals are converted into it
-	MonthStartDay int             // 1..31; default 1
-	BudgetMode    domain.BudgetMode
-	Horizon       string         // forecast.horizon: Nd, Nw, Nm or bare days; default DefaultHorizon
-	HorizonDays   int            // legacy horizon in days, used when Horizon is empty
-	MinBalance    string         // forecast minimum balance, typed amount; empty = none
-	Location      *time.Location // zone that defines "today"; default time.Local
-	Modules       module.Set     // enabled modules; analytics must be among them
+	Locale          domain.Locale   // amount input format; default en-US
+	BaseCurrency    domain.Currency // totals are converted into it
+	MonthStartDay   int             // 1..31; default 1
+	WeekStartSunday bool            // week_start = sunday; weeks begin on Monday otherwise
+	BudgetMode      domain.BudgetMode
+	Horizon         string         // forecast.horizon: Nd, Nw, Nm or bare days; default DefaultHorizon
+	HorizonDays     int            // legacy horizon in days, used when Horizon is empty
+	MinBalance      string         // forecast minimum balance, typed amount; empty = none
+	Location        *time.Location // zone that defines "today"; default time.Local
+	Modules         module.Set     // enabled modules; analytics must be among them
 }
 
 // Analytics runs the analytics module use cases (forecast, reports, saved reports) over a Store.
@@ -31,6 +32,14 @@ type Analytics struct {
 	clock  app.Clock
 	source Source // feeds the MVP spending and cash-flow reports; may be nil when they are not run
 	cfg    Config
+}
+
+// weekStart is the first day of the week of the week_start setting.
+func (a *Analytics) weekStart() time.Weekday {
+	if a.cfg.WeekStartSunday {
+		return time.Sunday
+	}
+	return time.Monday
 }
 
 // NewAnalytics builds an Analytics over store; source (the SQLite store implements it) feeds the
@@ -111,7 +120,7 @@ func (a *Analytics) toBase(ctx context.Context, r app.Repos, m domain.Money, dat
 	if err != nil {
 		return domain.Money{}, fmt.Errorf("look up %s rate: %w", m.Currency(), err)
 	}
-	return domain.Convert(m, fx.Rate, a.cfg.BaseCurrency)
+	return domain.ConvertToBase(m, fx.Rate, a.cfg.BaseCurrency)
 }
 
 // balanceAt is the balance of acct at date: zero before the account was opened.

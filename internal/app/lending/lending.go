@@ -9,7 +9,9 @@ package lending
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -216,6 +218,9 @@ func (s *Service) PlanAdd(ctx context.Context, enabled module.Set, req AddReques
 		debit, err := pickAccount(accts, req.Debit)
 		if err != nil {
 			return err
+		}
+		if debit.Kind == domain.AccountLoan {
+			return invalid("debit", fmt.Sprintf("debit account %q is a loan account: installments are paid from a cash or checking account", debit.Name))
 		}
 		loan, rate, err := s.newLoan(req, debit)
 		if err != nil {
@@ -441,6 +446,12 @@ func (s *Service) PlanEvent(ctx context.Context, enabled module.Set, req EventRe
 	if err := require(enabled); err != nil {
 		return EventPlan{}, err
 	}
+	if strings.TrimSpace(req.Date) == "" {
+		return EventPlan{}, &domain.Error{
+			Code: domain.CodeMissingField, Message: "the event date is required (--date)",
+			Details: map[string]any{"field": "date"},
+		}
+	}
 	date, err := s.date(req.Date)
 	if err != nil {
 		return EventPlan{}, err
@@ -496,6 +507,9 @@ func (s *Service) PlanEvent(ctx context.Context, enabled module.Set, req EventRe
 // ApplyEvent stores the event and the new schedule version.
 func (s *Service) ApplyEvent(ctx context.Context, p EventPlan) error {
 	return s.write(ctx, false, func(r app.Repos) error {
+		if err := dropPendingAfter(ctx, r, p.Event.LoanID, p.Event.EventDate); err != nil {
+			return err
+		}
 		if _, err := r.Loans().InsertEvent(ctx, p.Event); err != nil {
 			return fmt.Errorf("store event: %w", err)
 		}
@@ -506,9 +520,70 @@ func (s *Service) ApplyEvent(ctx context.Context, p EventPlan) error {
 	})
 }
 
+// dropPendingAfter deletes the unconfirmed installment transactions due after date: the new
+// schedule version replaces them, and catch-up recreates them from it.
+func dropPendingAfter(ctx context.Context, r app.Repos, loanID domain.LoanID, date domain.Date) error {
+	loan, err := r.Loans().Get(ctx, loanID)
+	if err != nil {
+		return fmt.Errorf("get loan: %w", err)
+	}
+	starts, err := versionStarts(ctx, r, loan)
+	if err != nil {
+		return err
+	}
+	for _, from := range starts {
+		sched, err := r.Loans().ScheduleAt(ctx, loanID, from)
+		if err != nil {
+			return fmt.Errorf("schedule at %s: %w", from, err)
+		}
+		for _, inst := range sched.Installments {
+			if !inst.Due.After(date) {
+				continue
+			}
+			id, err := r.Loans().TransactionOfInstallment(ctx, loanID, sched.ValidFrom, inst.Due)
+			if errors.Is(err, domain.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return fmt.Errorf("transaction of installment %s: %w", inst.Due, err)
+			}
+			tx, err := r.Transactions().Get(ctx, id)
+			if err != nil {
+				return fmt.Errorf("get transaction %d: %w", id, err)
+			}
+			if tx.Status != domain.StatusPending {
+				continue
+			}
+			if err := r.Loans().UnlinkInstallment(ctx, loanID, sched.ValidFrom, inst.Due); err != nil {
+				return fmt.Errorf("unlink installment %s: %w", inst.Due, err)
+			}
+			if err := r.Transactions().Delete(ctx, id); err != nil {
+				return fmt.Errorf("delete pending installment %d: %w", id, err)
+			}
+		}
+	}
+	return nil
+}
+
 // newEvent builds the loan event of req.
 func (s *Service) newEvent(req EventRequest, loan domain.Loan, kind domain.LoanEventKind, date domain.Date) (domain.LoanEvent, error) {
 	ev := domain.LoanEvent{LoanID: loan.ID, Kind: kind, EventDate: date, NewTermMonths: req.TermMonths}
+	// A flag the kind ignores would be stored silently: refuse it instead.
+	for _, f := range []struct {
+		flag  string
+		set   bool
+		kinds []domain.LoanEventKind
+	}{
+		{"--rate", req.Rate != "", []domain.LoanEventKind{domain.EventKindRateChange, domain.EventKindRenegotiation}},
+		{"--term-months", req.TermMonths != nil, []domain.LoanEventKind{domain.EventKindRenegotiation}},
+		{"--prepaid", req.Prepaid != "", []domain.LoanEventKind{domain.EventKindPrepayment}},
+		{"--mode", req.Mode != "", []domain.LoanEventKind{domain.EventKindPrepayment}},
+	} {
+		if f.set && !slices.Contains(f.kinds, kind) {
+			return domain.LoanEvent{}, invalid(strings.TrimPrefix(f.flag, "--"),
+				fmt.Sprintf("%s does not apply to a %s event", f.flag, kind))
+		}
+	}
 	if req.Rate != "" {
 		rate, err := parseRate(req.Rate)
 		if err != nil {

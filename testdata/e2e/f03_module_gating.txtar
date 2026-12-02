@@ -1,0 +1,26 @@
+# Core reports run without the analytics module; disabled-module groups fail; granularity only on series.
+exec fui init --preset expense --currency EUR
+exec fui account add Chk --kind checking --currency EUR
+exec fui module list --json
+stdout '"id":"analytics","enabled":false'
+
+exec fui report spending --period 2026-11
+exec fui report cash-flow --period 2026-11
+exec fui report compare --a 2026-09 --b 2026-10
+exec fui report run compare --a 2026-09 --b 2026-10
+exec fui kpi networth
+
+# saved reports stay in analytics
+! exec fui report list
+stderr 'module_disabled|is disabled'
+
+# group commands of a disabled module fail instead of printing help
+! exec fui loan
+stderr 'module_disabled|is disabled'
+! exec fui loan list
+stderr 'module_disabled|is disabled'
+
+# --granularity applies only to series reports
+! exec fui report spending --period 2026-11 --granularity day
+stderr 'granularity'
+exec fui report cash-flow --period 2026-11 --granularity week
