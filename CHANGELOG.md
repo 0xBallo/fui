@@ -7,6 +7,48 @@ All notable changes to FUI are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02
+
+### Added
+
+- `import --currency` and the `currency` profile key for generic CSV files without a currency column.
+- Migration 0021: transactions keep the bank's category hint and the counterparty IBAN, so rules can match them
+  after import too; import batch ids stay unique after undo.
+- MIT license and instructions to try the TUI on the synthetic demo archive (`make demo`).
+
+### Changed
+
+- **FX rates** are read as foreign units per 1 base unit (`fx set USD 1.0842` means 1 EUR = 1.0842 USD, as in the
+  spec); rates entered the other way must be re-entered.
+- Reports count booked and reconciled transactions only by default.
+- `export --all` without `--format` writes the JSON dump (`dump.json`).
+- Amounts with more decimals than the currency allows are rejected instead of rounded.
+- Transfers between accounts in different currencies require `--dest-amount`.
+- Identical rows in the same import file are all imported and flagged as doubtful; the same external id is still a
+  duplicate.
+- Undo is refused after writes that are not journaled.
+- Core spending and cashflow reports run without the analytics module.
+- TUI on Bubble Tea v2 (`charm.land` v2 libraries); an in-house date picker replaces bubble-datepicker; the theme
+  follows the terminal background reported at startup. ADR 0021 supersedes ADR 0019. New banner logo.
+- Skill: documented flows corrected and module requirements stated.
+
+### Fixed
+
+- Foreign-currency amounts were multiplied by the FX rate instead of divided, which skewed net worth, runway,
+  reports and forecast.
+- A loan schedule event charged later installments twice; loan inputs are validated.
+- `--db` and `restore` accept relative paths; `restore` of a missing file no longer empties the archive; an
+  invalid config value no longer breaks every command.
+- Widiba direct debits with different mandates are no longer dropped as duplicates; OFX entities are decoded,
+  truncated OFX files and non-statement files are refused, BOMs are ignored.
+- Pending rows are ignored in import balance checks; skipped rows are reported on apply.
+- JSON/CSV output honoured by every command, with payee and tags in lists and exports; input errors exit with code
+  1 and unknown subcommands or bad paging flags are rejected.
+- Reconciliation refuses to close with a non-zero difference; split, unsplit, tag and rule commands refuse invalid
+  or ambiguous input; category merges across kinds or budget targets are refused.
+- Insights look at the last complete month, forecast flags minimum balances, `week_start` is honoured, exhausted
+  recurrences can be revived.
+
 ## [0.5.0] - 2026-11-26
 
 ### Added
@@ -135,7 +177,8 @@ All notable changes to FUI are listed here, newest first. The format follows
 - TUI screens: Budget, Reports, Import and Settings (modules, theme, categories, tags, rules, recurrences, import
   profiles); dynamic shell completion of names.
 
-[Unreleased]: https://github.com/0xBallo/fui/compare/v0.5.0...develop
+[Unreleased]: https://github.com/0xBallo/fui/compare/v0.6.0...develop
+[0.6.0]: https://github.com/0xBallo/fui/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/0xBallo/fui/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/0xBallo/fui/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/0xBallo/fui/compare/v0.2.1...v0.3.0
