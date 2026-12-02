@@ -105,8 +105,14 @@ type txState struct {
 	Batch         int64
 	Group         int64
 	Recurrence    int64
-	Tags          []int64
-	Splits        []splitState
+	// CategoryHint and CounterpartyIBAN are source data no edit changes, but a restore must write them back.
+	CategoryHint     string
+	CounterpartyIBAN string
+	Raw              string
+	OriginalMinor    int64
+	OriginalCurrency string
+	Tags             []int64
+	Splits           []splitState
 }
 
 // undoPayload holds the affected transactions before and after the operation: Before is empty
@@ -161,6 +167,7 @@ func snapshot(ctx context.Context, r Repos, ids ...domain.TransactionID) ([]txSt
 			Description: t.Description, Notes: t.Notes, Category: int64(t.CategoryID),
 			Status: string(t.Status), Kind: string(t.Kind), ExternalID: t.ExternalID, Fingerprint: t.Fingerprint,
 			Batch: int64(t.ImportBatchID), Group: int64(t.TransferGroupID), Recurrence: int64(t.RecurrenceID),
+			CategoryHint: t.CategoryHint, CounterpartyIBAN: t.CounterpartyIBAN, Raw: t.Raw,
 			Tags: make([]int64, 0, len(tags)), Splits: make([]splitState, 0, len(rows)),
 		}
 		for _, tg := range tags {
@@ -168,6 +175,9 @@ func snapshot(ctx context.Context, r Repos, ids ...domain.TransactionID) ([]txSt
 		}
 		for _, sp := range rows {
 			st.Splits = append(st.Splits, splitState{Category: int64(sp.Category), Minor: sp.Amount.Minor(), Note: sp.Note})
+		}
+		if t.Original != nil {
+			st.OriginalMinor, st.OriginalCurrency = t.Original.Minor(), t.Original.Currency().Code()
 		}
 		out = append(out, st)
 	}
@@ -189,6 +199,18 @@ func (st txState) transaction() (domain.Transaction, error) {
 		Notes: st.Notes, Status: domain.TxStatus(st.Status), Kind: domain.TxKind(st.Kind),
 		ExternalID: st.ExternalID, Fingerprint: st.Fingerprint, ImportBatchID: domain.ImportBatchID(st.Batch),
 		TransferGroupID: domain.TransferGroupID(st.Group), RecurrenceID: domain.RecurrenceID(st.Recurrence),
+		CategoryHint: st.CategoryHint, CounterpartyIBAN: st.CounterpartyIBAN, Raw: st.Raw,
+	}
+	if st.OriginalCurrency != "" {
+		oc, err := domain.ParseCurrency(st.OriginalCurrency)
+		if err != nil {
+			return domain.Transaction{}, fmt.Errorf("original currency: %w", err)
+		}
+		om, err := domain.NewMoney(st.OriginalMinor, oc)
+		if err != nil {
+			return domain.Transaction{}, fmt.Errorf("original amount: %w", err)
+		}
+		t.Original = &om
 	}
 	for _, f := range []struct {
 		dst *domain.Date
@@ -298,6 +320,9 @@ func hasField(mask []string, f UndoField) bool {
 // sameState compares a and b on the masked fields only; an empty mask compares everything.
 func sameState(a, b txState, mask []string) bool {
 	if len(mask) == 0 {
+		// Journal entries written before the source fields were captured lack them: ignore both.
+		a.CategoryHint, a.CounterpartyIBAN, a.Raw, a.OriginalMinor, a.OriginalCurrency = "", "", "", 0, ""
+		b.CategoryHint, b.CounterpartyIBAN, b.Raw, b.OriginalMinor, b.OriginalCurrency = "", "", "", 0, ""
 		return reflect.DeepEqual(a, b)
 	}
 	return (!hasField(mask, UndoFieldCategory) || a.Category == b.Category) &&
