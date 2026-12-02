@@ -75,8 +75,11 @@ func runReconcile(cmd *cobra.Command, deps *Deps, account string) error {
 	if err != nil {
 		return err
 	}
-	if err := render.WriteReconcile(deps.Stdout, rt.format, deps.Locale(), rt.color, plan, views); err != nil {
-		return err
+	// A closed statement has nothing to show or to confirm: applyReconcile prints the note alone.
+	if !plan.AlreadyClosed || rt.format != render.Table || rt.dryRun {
+		if err := render.WriteReconcile(deps.Stdout, rt.format, deps.Locale(), rt.color, plan, views); err != nil {
+			return err
+		}
 	}
 	if rt.dryRun {
 		return nil

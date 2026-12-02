@@ -151,7 +151,11 @@ func parseCustomModules(modulesRaw string) (module.Set, error) {
 		}
 		parsed = append(parsed, id)
 	}
-	return module.Validate(parsed)
+	set, err := module.Validate(parsed)
+	if err != nil {
+		return module.Set{}, newUsageError(err)
+	}
+	return set, nil
 }
 
 func chooseInitCustomModules(deps *Deps, rt runtimeFlags) (module.Set, error) {
