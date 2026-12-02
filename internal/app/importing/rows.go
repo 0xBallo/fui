@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -262,6 +263,9 @@ func convert(rec *fuiproto.TransactionRecord, info *acctInfo) (domain.Transactio
 	amount, err := domain.NewMoney(rec.Amount, cur)
 	if err != nil {
 		return domain.Transaction{}, fmt.Errorf("amount: %w", err)
+	}
+	if amount.IsZero() {
+		return domain.Transaction{}, errors.New("amount must not be zero")
 	}
 	t := domain.Transaction{
 		AccountID: info.id, Amount: amount, Description: strings.TrimSpace(rec.Description),
