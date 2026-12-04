@@ -22,6 +22,27 @@ make build        # binaries in dist/
 ./dist/fui --version
 ```
 
+## Uninstall
+
+Remove the binary (the path depends on how you installed it):
+
+```sh
+rm "$(go env GOBIN)/fui" 2>/dev/null || rm "$(go env GOPATH)/bin/fui"   # installed with go install
+rm ./dist/fui                                                          # built from a checkout
+```
+
+Your data is not removed with the binary. Delete it only if you no longer need it — the archive
+holds all your transactions, so back it up first (`fui` stores everything in one file):
+
+```sh
+rm -r "${XDG_CONFIG_HOME:-$HOME/.config}/fui"       # configuration
+rm -r "${XDG_DATA_HOME:-$HOME/.local/share}/fui"    # archive (fui.db)
+rm -r "${XDG_STATE_HOME:-$HOME/.local/state}/fui"   # logs
+rm -r ~/.claude/skills/fui                           # agent skill, if you installed it
+```
+
+If you used `--db` or `FUI_DB`, delete that file instead of the data directory.
+
 ## Quick start
 
 ```sh
