@@ -142,6 +142,8 @@ func SetInFile(path, key, value string) error {
 	if len(data) > 0 {
 		dec := toml.NewDecoder(bytes.NewReader(data))
 		dec.DisallowUnknownFields()
+		// Lets ForecastHorizon read the legacy integer form, as Resolve does.
+		dec.EnableUnmarshalerInterface()
 		if decodeErr := dec.Decode(&fileCfg); decodeErr != nil {
 			var sme *toml.StrictMissingError
 			if !errors.As(decodeErr, &sme) {
