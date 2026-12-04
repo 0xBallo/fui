@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/0xballo/fui/pkg/fuiproto"
 )
 
 func TestParseEuroMinorUnits(t *testing.T) {
@@ -163,5 +165,33 @@ func TestMaterializeMirrorsInternalDeposits(t *testing.T) {
 	}
 	if len(result.errors) != 0 {
 		t.Fatalf("unexpected errors: %+v", result.errors)
+	}
+}
+
+func TestClassifyBankTransfersKeepsOnlyOwnAccounts(t *testing.T) {
+	summary := widibaSummary{iban: "IT60X0542811101000000123456", holder: "Rossi Mario"}
+	movements := []widibaMovement{
+		{causale: "Bonifico In Entrata", payee: "Acme Spa", amount: 1000, kind: fuiproto.TransactionKindTransfer},
+		{causale: "Pagamento Istantaneo", payee: "Luigi Bianchi", amount: -500, kind: fuiproto.TransactionKindTransfer},
+		{causale: "Bonifico Estero In Uscita", payee: "Mario Rossi", amount: -700, kind: fuiproto.TransactionKindTransfer},
+		{causale: "Bonifico In Entrata", payee: "Other", counterpartyIBAN: "IT60X0542811101000000123456", amount: 10, kind: fuiproto.TransactionKindTransfer},
+		{causale: "Trasferimento A Linea Libera", amount: -100, kind: fuiproto.TransactionKindTransfer},
+	}
+
+	classifyBankTransfers(summary, movements)
+
+	var got []fuiproto.TransactionKind
+	for _, movement := range movements {
+		got = append(got, movement.kind)
+	}
+	want := []fuiproto.TransactionKind{
+		fuiproto.TransactionKindOther,
+		fuiproto.TransactionKindPayment,
+		fuiproto.TransactionKindTransfer,
+		fuiproto.TransactionKindTransfer,
+		fuiproto.TransactionKindTransfer,
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("kinds mismatch (-want +got):\n%s", diff)
 	}
 }

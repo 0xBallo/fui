@@ -45,6 +45,7 @@ const (
 
 type widibaSummary struct {
 	iban    string
+	holder  string
 	opening int64
 	closing int64
 }
@@ -146,6 +147,8 @@ func parseSummary(rows [][]string) (widibaSummary, error) {
 
 			lowered := strings.ToLower(label)
 			switch {
+			case (lowered == "di" || lowered == "intestatario") && summary.holder == "":
+				summary.holder = firstNonEmpty(row[col+1:])
 			case strings.Contains(lowered, "saldo iniziale"):
 				amount, ok := firstAmountFromCells(row[col+1:])
 				if ok {
@@ -169,6 +172,15 @@ func parseSummary(rows [][]string) (widibaSummary, error) {
 		return widibaSummary{}, fmt.Errorf("cannot extract opening/final balances from summary")
 	}
 	return summary, nil
+}
+
+func firstNonEmpty(cells []string) string {
+	for _, cell := range cells {
+		if value := normalizeSpaces(cell); value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func firstAmountFromCells(cells []string) (int64, bool) {
@@ -274,6 +286,7 @@ func materializeWidiba(
 ) widibaResult {
 	mainRef := "widiba-" + accountSuffix(summary.iban)
 	errors := append([]fuiproto.ErrorRecord{}, parseErrors...)
+	classifyBankTransfers(summary, movements)
 	transactions, depositsUsed, latestDate, sumAmounts := materializeMovementRecords(mainRef, movements, since)
 	errors = append(errors, summaryMismatchError(summary, sumAmounts)...)
 	accounts := widibaAccounts(summary, depositsUsed)
@@ -755,6 +768,43 @@ func widibaKind(causale string) fuiproto.TransactionKind {
 	default:
 		return fuiproto.TransactionKindOther
 	}
+}
+
+// classifyBankTransfers keeps the transfer kind only for bank transfers whose counterparty is the
+// account holder: reports leave transfers out of income and expenses, so a bonifico to or from a
+// third party (salary, rent, a friend) must count as one.
+func classifyBankTransfers(summary widibaSummary, movements []widibaMovement) {
+	if summary.holder == "" {
+		return
+	}
+	for i := range movements {
+		movement := &movements[i]
+		if movement.kind != fuiproto.TransactionKindTransfer {
+			continue
+		}
+		if _, internal := internalDepositRef(movement.causale); internal {
+			continue
+		}
+		if sameName(movement.payee, summary.holder) || strings.EqualFold(movement.counterpartyIBAN, summary.iban) {
+			continue
+		}
+		movement.kind = fuiproto.TransactionKindOther
+		if movement.amount < 0 {
+			movement.kind = fuiproto.TransactionKindPayment
+		}
+	}
+}
+
+// sameName compares two person names ignoring case and word order, since Widiba writes the
+// holder as "Surname Name" and the payee as either order.
+func sameName(a, b string) bool {
+	words := func(s string) []string {
+		fields := strings.Fields(strings.ToLower(s))
+		sort.Strings(fields)
+		return fields
+	}
+	wa, wb := words(a), words(b)
+	return len(wa) > 0 && strings.Join(wa, " ") == strings.Join(wb, " ")
 }
 
 // internalDepositRef returns the ref of the deposit on the other side of a checking movement

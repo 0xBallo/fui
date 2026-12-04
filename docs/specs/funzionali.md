@@ -326,8 +326,8 @@ Ogni import passa da un connettore: FUI ne include alcuni e permette di aggiunge
 
 | Causale | `kind` | Note |
 | --- | --- | --- |
-| Bonifico In Entrata | transfer | Entrata, salvo che l'ordinante sia un conto dell'utente |
-| Bonifico Estero In Uscita, Pagamento Istantaneo | transfer | Se l'IBAN del beneficiario appartiene a un conto dell'utente, FUI propone di collegarlo come trasferimento |
+| Bonifico In Entrata | other | Entrata; transfer solo se l'ordinante è l'intestatario del conto (nome in qualsiasi ordine) o l'IBAN è quello del conto |
+| Bonifico Estero In Uscita, Pagamento Istantaneo | transfer | Solo se il beneficiario è l'intestatario del conto (nome in qualsiasi ordine) o l'IBAN è quello del conto; altrimenti payment (uscita). Se l'IBAN del beneficiario appartiene a un conto dell'utente, FUI propone di collegarlo come trasferimento |
 | Addebito Diretto Sdd | payment | Il codice mandato aiuta a riconoscere le ricorrenze |
 | Trasferimento A / Da Linea Libera, Trasferimento A Linea Libera, Trasferimento Da Linea Libera | transfer | Spostamento verso o dal deposito Linea Libera: il connettore genera anche il movimento opposto sul conto `widiba-linea-libera`, con lo stesso valore di `transfer` |
 | Apertura Linea Vincolata, Liquidazione Linea Vincolata | transfer | Capitale vincolato e svincolato: il connettore genera anche il movimento opposto sul conto `widiba-linee-vincolate`; gli interessi (Liquidazione Interessi Linea Vincolata) restano sul conto |
