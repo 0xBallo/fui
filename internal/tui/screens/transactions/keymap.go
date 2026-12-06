@@ -29,6 +29,9 @@ type KeyMap struct {
 	// collision) and are added to the help only when the PendingActions port is wired.
 	ConfirmPending key.Binding
 	SkipPending    key.Binding
+	// BookPending sets a pending row to booked as it is, without the edit form. It works on any
+	// pending row; recurring rows are refused in favour of ConfirmPending.
+	BookPending key.Binding
 	// PickDate opens the date picker on a focused From/To filter field. It shares ctrl+d with
 	// PageDown, which is a list-mode key, so it is left out of Bindings to avoid a false collision.
 	PickDate key.Binding
@@ -57,6 +60,7 @@ func DefaultKeyMap() KeyMap {
 
 		ConfirmPending: bind("c", "confirm pending", "c"),
 		SkipPending:    bind("S", "skip pending", "S"),
+		BookPending:    bind("b", "book pending", "b"),
 	}
 	km.PrevChip, km.NextChip, km.RemoveChip = chipKeyBindings()
 	return km
@@ -90,6 +94,6 @@ func (k KeyMap) Bindings() []key.Binding {
 		k.Up, k.Down, k.PageUp, k.PageDown, k.Top, k.Bottom,
 		k.Add, k.Edit, k.Delete, k.Filter, k.Search,
 		k.Select, k.Split, k.Tags, k.Categorize, k.ClearFilter,
-		k.PrevChip, k.NextChip, k.RemoveChip,
+		k.PrevChip, k.NextChip, k.RemoveChip, k.BookPending,
 	}
 }

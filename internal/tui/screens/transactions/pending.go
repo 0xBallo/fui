@@ -2,11 +2,13 @@ package transactions
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/domain"
 	"github.com/0xballo/fui/internal/tui/screens"
 )
@@ -15,6 +17,7 @@ import (
 const (
 	confirmPendingConfirm = confirmCategorizeReconciled + 1 + iota
 	confirmPendingSkip
+	confirmPendingBook
 )
 
 // SetPendingActions enables the confirm and skip keys on pending rows.
@@ -54,6 +57,54 @@ func (m *Model) handlePendingKey(msg tea.KeyPressMsg) bool {
 	}
 	m.mode = modeConfirm
 	return true
+}
+
+// handleBookKey arms the confirm dialog for "b" on a pending row, reporting whether msg was
+// consumed. Unlike "c" it needs no recurrence or loan: it only changes the status, so it also
+// books the pending rows entered by hand or imported.
+func (m *Model) handleBookKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	if !key.Matches(msg, m.km.BookPending) {
+		return nil, false
+	}
+	row := m.selectedTx()
+	if row == nil || row.Transaction.Status != domain.StatusPending {
+		return nil, false
+	}
+	tx := row.Transaction
+	if tx.RecurrenceID != 0 {
+		return func() tea.Msg {
+			return screens.ErrorMsg{Err: errors.New("pending recurring transaction: press c to confirm it")}
+		}, true
+	}
+	m.pendingTarget = tx.ID
+	m.confirmPurpose = confirmPendingBook
+	m.confirm.Show("Book pending transaction",
+		fmt.Sprintf("Book %q for %s as it is?", tx.Description, domain.FormatAmount(tx.Amount, m.loc)))
+	m.mode = modeConfirm
+	return nil, true
+}
+
+// submitBook sets the status of the pending row to booked and reloads the list.
+func (m *Model) submitBook() tea.Cmd {
+	m.mode = modeList
+	id, uc, req := m.pendingTarget, m.uc, m.req
+	return func() tea.Msg {
+		ctx := context.Background()
+		status := string(domain.StatusBooked)
+		plan, err := uc.PlanEditTx(ctx, app.EditTxRequest{ID: id, Status: &status})
+		if err != nil {
+			return screens.ErrorMsg{Err: err}
+		}
+		if _, err := uc.ApplyEditTx(ctx, plan); err != nil {
+			return screens.ErrorMsg{Err: err}
+		}
+		switch loaded := reload(ctx, uc, req, false).(type) {
+		case loadedMsg:
+			return pendingDoneMsg{notice: "transaction booked", loaded: loaded}
+		default:
+			return loaded
+		}
+	}
 }
 
 // pendingDoneMsg carries the notice of a resolved pending row and the reloaded first page.

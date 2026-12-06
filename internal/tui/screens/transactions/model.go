@@ -323,6 +323,9 @@ func (m *Model) handleListKey(msg tea.KeyPressMsg) (screens.Screen, tea.Cmd) {
 	if m.handlePendingKey(msg) {
 		return m, nil
 	}
+	if cmd, ok := m.handleBookKey(msg); ok {
+		return m, cmd
+	}
 	switch {
 	case key.Matches(msg, m.km.Add):
 		m.openAddForm()
@@ -439,6 +442,8 @@ func (m *Model) handleConfirmKey(msg tea.KeyPressMsg) (screens.Screen, tea.Cmd) 
 			return m, m.submitCategorize(true)
 		case confirmPendingConfirm, confirmPendingSkip:
 			return m, m.submitPending(purpose)
+		case confirmPendingBook:
+			return m, m.submitBook()
 		case confirmNone:
 			return m, nil
 		}
