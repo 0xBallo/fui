@@ -104,6 +104,63 @@ func TestAccountsAddForm(t *testing.T) {
 	}
 }
 
+func TestAccountsEditForm(t *testing.T) {
+	fx, scr := newFixture(t)
+	fx.Account(t, app.AddAccountRequest{Name: "Checking", Kind: "checking", Currency: "EUR", OpeningBalance: "1,234.50", OpenedOn: "2026-01-01"})
+	scr = run(t, scr, scr.Init())
+
+	scr, _ = sendRunes(scr, "m")
+	view := scr.View()
+	if !strings.Contains(view, "Edit account") || !strings.Contains(view, "1,234.50") {
+		t.Fatalf("expected the edit form prefilled with the opening balance, got:\n%s", view)
+	}
+
+	for range len("Checking") {
+		scr, _ = sendKey(scr, tea.KeyBackspace)
+	}
+	scr, _ = sendRunes(scr, "Main")
+	scr, _ = sendKey(scr, tea.KeyEnter) // name -> description
+	scr, _ = sendRunes(scr, "Daily spending")
+	scr, _ = sendKey(scr, tea.KeyEnter) // description -> kind
+	scr, _ = sendKey(scr, tea.KeyEnter) // accept the prefilled "checking" suggestion
+	scr, _ = sendKey(scr, tea.KeyEnter) // kind -> IBAN
+	scr, _ = sendRunes(scr, "DE89370400440532013000")
+	scr, _ = sendKey(scr, tea.KeyEnter) // IBAN -> opening balance
+	scr, cmd := sendKey(scr, tea.KeyEnter)
+	scr = run(t, scr, cmd)
+
+	if !strings.Contains(scr.View(), "Main") {
+		t.Fatalf("expected the renamed account in the list, got:\n%s", scr.View())
+	}
+	got, err := fx.Service.ShowAccount(context.Background(), "Main", "")
+	if err != nil {
+		t.Fatalf("ShowAccount: %v", err)
+	}
+	a := got.Account
+	if a.Description != "Daily spending" || a.IBAN != "DE89370400440532013000" || a.Kind != domain.AccountChecking ||
+		domain.FormatAmount(a.OpeningBalance, domain.LocaleENUS) != "1,234.50" {
+		t.Fatalf("unexpected edited account %+v", a)
+	}
+}
+
+func TestAccountsEditFormWithoutChangesCloses(t *testing.T) {
+	fx, scr := newFixture(t)
+	fx.Account(t, app.AddAccountRequest{Name: "Checking", Kind: "checking", Currency: "EUR", OpeningBalance: "0", OpenedOn: "2026-01-01"})
+	scr = run(t, scr, scr.Init())
+
+	scr, _ = sendRunes(scr, "m")
+	for range 5 { // the kind field takes one extra enter to accept its suggestion
+		scr, _ = sendKey(scr, tea.KeyEnter)
+	}
+	scr, cmd := sendKey(scr, tea.KeyEnter)
+	if cmd != nil {
+		t.Fatalf("expected no write when nothing changed")
+	}
+	if strings.Contains(scr.View(), "Edit account") {
+		t.Fatalf("expected the form to close, got:\n%s", scr.View())
+	}
+}
+
 func TestAccountsArchiveWithConfirm(t *testing.T) {
 	fx, scr := newFixture(t)
 	fx.Account(t, app.AddAccountRequest{Name: "Checking", Kind: "checking", Currency: "EUR", OpeningBalance: "0", OpenedOn: "2026-01-01"})

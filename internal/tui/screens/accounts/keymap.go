@@ -9,6 +9,7 @@ type KeyMap struct {
 	Open      key.Binding
 	Back      key.Binding
 	Add       key.Binding
+	Edit      key.Binding
 	Archive   key.Binding
 	Reconcile key.Binding
 	Price     key.Binding
@@ -31,6 +32,7 @@ func DefaultKeyMap() KeyMap {
 		Open:      key.NewBinding(key.WithKeys("e", "enter"), key.WithHelp("e/enter", "movements")),
 		Back:      key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back")),
 		Add:       key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add")),
+		Edit:      key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "edit")),
 		Archive:   key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "archive")),
 		Reconcile: key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "reconcile")),
 		Price:     key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "set price")),
@@ -50,7 +52,7 @@ func (k KeyMap) Bindings() []key.Binding {
 }
 
 func (k KeyMap) base() []key.Binding {
-	return []key.Binding{k.Up, k.Down, k.Open, k.Back, k.Add, k.Archive, k.Reconcile, k.Switch, k.Tick}
+	return []key.Binding{k.Up, k.Down, k.Open, k.Back, k.Add, k.Edit, k.Archive, k.Reconcile, k.Switch, k.Tick}
 }
 
 // investing lists the bindings that need the investing use cases (price entry included).
