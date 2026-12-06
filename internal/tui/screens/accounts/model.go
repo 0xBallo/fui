@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/0xballo/fui/internal/app"
+	"github.com/0xballo/fui/internal/app/investing"
 	"github.com/0xballo/fui/internal/domain"
 	"github.com/0xballo/fui/internal/tui/components"
 	"github.com/0xballo/fui/internal/tui/screens"
@@ -53,6 +54,8 @@ type Model struct {
 	loans    components.Table
 	loanOn   bool // focus is on the loans table
 	totals   totals
+	// posTotals is the positions column and its total line, refreshed with the listing.
+	posTotals positionTotals
 
 	detail    app.AccountBalance
 	detailTbl components.Table
@@ -102,6 +105,7 @@ func New(uc UseCases, loc domain.Locale, th theme.Theme) *Model {
 		{Title: "Kind", Width: 12, Align: lipgloss.Left},
 		{Title: "Currency", Width: 8, Align: lipgloss.Left},
 		{Title: "Balance", Width: 16, Align: lipgloss.Right},
+		{Title: "Positions", Width: 16, Align: lipgloss.Right},
 	}
 	m.table = components.NewTable(cols, th)
 	m.loans = components.NewTable(cols, th)
@@ -160,6 +164,8 @@ func (m *Model) InputActive() bool {
 type loadedMsg struct {
 	balances []app.AccountBalance
 	netWorth *app.NetWorth // nil when the base currency or a rate is missing
+	// positions lists the held securities of every account; nil without the investing use cases.
+	positions []investing.PositionLine
 }
 
 // fetch lists the accounts and, best effort, their base-currency values for the section totals.
@@ -172,6 +178,12 @@ func (m *Model) fetch(ctx context.Context) tea.Msg {
 	if nw, err := m.uc.NetWorth(ctx, app.NetWorthRequest{}); err == nil {
 		msg.netWorth = &nw
 	}
+	if m.positionsUC != nil {
+		// Best effort like the net worth: a disabled module or a failure leaves the column at "-".
+		if lines, err := m.positionsUC.ListPositions(ctx, investing.PositionsRequest{}); err == nil {
+			msg.positions = lines
+		}
+	}
 	return msg
 }
 
@@ -183,6 +195,7 @@ func (m *Model) load() tea.Cmd {
 func (m *Model) applyLoaded(msg loadedMsg) {
 	m.balances = msg.balances
 	m.totals = sectionTotals(msg.netWorth, m.loc)
+	m.posTotals = sumPositions(msg.positions, m.loc)
 	wealth, loans := m.accountRows()
 	m.table.SetRows(wealth)
 	m.loans.SetRows(loans)
@@ -558,8 +571,12 @@ func (m *Model) submitEdit() tea.Cmd {
 // accountRows splits the balances into the wealth rows (every kind but loan) and the loan rows.
 func (m *Model) accountRows() (wealth, loans []components.Row) {
 	for _, b := range m.balances {
+		pos, ok := m.posTotals.byAccount[b.Account.Name]
+		if !ok {
+			pos = noPositions
+		}
 		row := components.Row{ID: b.Account.Name, Cells: []string{
-			b.Account.Name, string(b.Account.Kind), b.Account.Currency.Code(), domain.FormatAmount(b.Balance, m.loc),
+			b.Account.Name, string(b.Account.Kind), b.Account.Currency.Code(), domain.FormatAmount(b.Balance, m.loc), pos,
 		}}
 		if b.Account.Kind == domain.AccountLoan {
 			loans = append(loans, row)
@@ -611,7 +628,11 @@ func (m *Model) View() string {
 }
 
 func (m *Model) viewList() string {
-	out := m.sectionTitle("Accounts", !m.loanOn) + "\n" + m.table.View() + "\n" + m.th.Base.Render(m.totals.wealth)
+	wealth := m.totals.wealth
+	if m.posTotals.total != "" {
+		wealth += " · " + m.posTotals.total
+	}
+	out := m.sectionTitle("Accounts", !m.loanOn) + "\n" + m.table.View() + "\n" + m.th.Base.Render(wealth)
 	if len(m.loans.Rows()) > 0 {
 		out += "\n" + m.sectionTitle("Loans & mortgages", m.loanOn) + "\n" + m.loans.View() + "\n" +
 			m.th.Base.Render(m.totals.loans)

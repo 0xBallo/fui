@@ -7,6 +7,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/app/investing"
@@ -185,4 +186,81 @@ func mustPrice(t *testing.T, minor int64, code string) domain.Price {
 		t.Fatalf("NewPrice: %v", err)
 	}
 	return p
+}
+
+func TestAccountsPositionsColumnAndTotal(t *testing.T) {
+	line := func(account, security string, value int64, priced bool) investing.PositionLine {
+		pos := domain.Position{Quantity: mustQuantity(t, "10", 0), HasPrice: priced}
+		var v domain.Money
+		if priced {
+			v = mustMoney(t, value, "EUR")
+		}
+		return investing.PositionLine{
+			Account:  domain.Account{Name: account, Kind: domain.AccountInvestment},
+			Security: domain.Security{Name: security},
+			Position: pos,
+			Value:    v,
+		}
+	}
+	tests := []struct {
+		name  string
+		lines []investing.PositionLine
+		want  []string
+		avoid []string
+	}{
+		{
+			name:  "priced positions are summed per account and in total",
+			lines: []investing.PositionLine{line("Broker", "VWCE", 1_100_00, true), line("Broker", "BTP", 950_25, true)},
+			want:  []string{"2,050.25", "Positions 2,050.25 EUR"},
+		},
+		{
+			name:  "an unpriced holding makes the account and the total n/a",
+			lines: []investing.PositionLine{line("Broker", "VWCE", 1_100_00, true), line("Broker", "BTP", 0, false)},
+			want:  []string{"n/a", "Positions n/a"},
+		},
+		{
+			name:  "no positions shows a dash and no total",
+			avoid: []string{"Positions "},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fx := screentest.New(t)
+			fx.Account(t, app.AddAccountRequest{Name: "Broker", Kind: "investment", Currency: "EUR", OpeningBalance: "0", OpenedOn: "2026-01-01"})
+			fx.Account(t, app.AddAccountRequest{Name: "Checking", Kind: "checking", Currency: "EUR", OpeningBalance: "100", OpenedOn: "2026-01-01"})
+			m := accounts.New(fx.Service, domain.LocaleENUS, theme.Default())
+			m.SetPositionsUseCases(&positionsStub{linesByAccount: map[string][]investing.PositionLine{"": tt.lines}})
+			scr := screens.Screen(m)
+			scr.SetSize(120, 30)
+			scr = run(t, scr, scr.Init())
+			view := scr.View()
+			if !strings.Contains(view, "Positions") {
+				t.Fatalf("missing Positions column:\n%s", view)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(view, w) {
+					t.Errorf("missing %q in:\n%s", w, view)
+				}
+			}
+			for _, a := range tt.avoid {
+				if strings.Contains(view, a) {
+					t.Errorf("unexpected %q in:\n%s", a, view)
+				}
+			}
+			checking := rowOf(view, "Checking")
+			if !strings.HasSuffix(strings.TrimSpace(checking), "-│") {
+				t.Errorf("Checking row should end with -: %q", checking)
+			}
+		})
+	}
+}
+
+// rowOf returns the first view line mentioning name.
+func rowOf(view, name string) string {
+	for _, l := range strings.Split(ansi.Strip(view), "\n") {
+		if strings.Contains(l, name) {
+			return l
+		}
+	}
+	return ""
 }
