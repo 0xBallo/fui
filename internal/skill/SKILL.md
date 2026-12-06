@@ -125,6 +125,14 @@ to project its installments, are registered as pending automatically at startup;
 `fui recurring list` and `fui recurring confirm` (`fui loan confirm` for a loan installment, which
 splits it into principal, interest and fees).
 
+**Linking existing payments as a transfer** — import only proposes transfers against movements that are
+already transfers and not reconciled, so a payment pair that arrived as two plain payments (for example a
+credit-card direct debit on the bank account and the matching payment on the card) stays unlinked. Find
+the two IDs with `fui tx list`/`fui tx search`, preview with `fui tx link ID ID --dry-run`, then `--yes`
+once the user agrees; the outflow becomes the source leg whatever the order, balances do not change and
+`fui undo` reverts it. In the TUI, `b` on a pending row books it as it is (`c` for recurrences and loan
+installments).
+
 **Reviewing uncategorized transactions** — `fui tx list --uncategorized --json` to list
 them ("Uncategorized" is a report pseudo-category, not a name `--category` accepts), then `fui tx edit ID --category NAME` (with `--dry-run` first for a bulk-looking change)
 to assign categories the user confirms.
