@@ -20,6 +20,8 @@ type UseCases interface {
 	ListTx(ctx context.Context, req app.ListTxRequest) (app.TxPage, error)
 	PlanAddAccount(ctx context.Context, req app.AddAccountRequest) (app.AddAccountPlan, error)
 	ApplyAddAccount(ctx context.Context, p app.AddAccountPlan) (domain.Account, error)
+	PlanEditAccount(ctx context.Context, req app.EditAccountRequest) (app.EditAccountPlan, error)
+	ApplyEditAccount(ctx context.Context, p app.EditAccountPlan) (domain.Account, error)
 	PlanArchiveAccount(ctx context.Context, ref string) (app.ArchiveAccountPlan, error)
 	ApplyArchiveAccount(ctx context.Context, p app.ArchiveAccountPlan) (domain.Account, error)
 	PlanReconcile(ctx context.Context, enabled module.Set, req app.ReconcileRequest) (app.ReconcilePlan, error)

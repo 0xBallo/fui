@@ -24,6 +24,7 @@ const (
 	modeList mode = iota
 	modeDetail
 	modeForm
+	modeEditForm
 	modeReconcileForm
 	modeReconcilePreview
 	modeConfirm
@@ -36,7 +37,7 @@ const (
 )
 
 // Model is the accounts screen: a list of balances, the movement detail of one account, and the
-// forms to add or archive an account. Update and View never touch the store; every use case call
+// forms to add, edit or archive an account. Update and View never touch the store; every use case call
 // runs inside a tea.Cmd.
 type Model struct {
 	uc  UseCases
@@ -62,6 +63,13 @@ type Model struct {
 	currField components.Autocomplete
 	openField components.Autocomplete
 	dateField components.Autocomplete
+
+	// The edit form reuses nameField, kindField and openField; editTarget is the account being
+	// edited and editOrig its prefilled values, so only the fields the user changed are sent.
+	descField  components.Autocomplete
+	ibanField  components.Autocomplete
+	editTarget string
+	editOrig   accountEditValues
 
 	confirm       components.ConfirmDialog
 	archiveTarget string
@@ -142,9 +150,9 @@ func (m *Model) Title() string { return "Accounts" }
 // KeyMap exposes the bindings for the global help view.
 func (m *Model) KeyMap() []key.Binding { return m.keyBindings() }
 
-// InputActive reports whether the add-account form is capturing keystrokes.
+// InputActive reports whether the add- or edit-account form is capturing keystrokes.
 func (m *Model) InputActive() bool {
-	return m.mode == modeForm || m.mode == modeReconcileForm || m.mode == modePriceForm ||
+	return m.mode == modeForm || m.mode == modeEditForm || m.mode == modeReconcileForm || m.mode == modePriceForm ||
 		m.mode == modeSecurityForm || m.mode == modeOpForm || m.mode == modeOpEditForm
 }
 
@@ -243,7 +251,7 @@ func (m *Model) Update(msg tea.Msg) (screens.Screen, tea.Cmd) {
 
 func (m *Model) handleKey(msg tea.KeyPressMsg) (screens.Screen, tea.Cmd) {
 	switch m.mode {
-	case modeForm:
+	case modeForm, modeEditForm:
 		return m.handleFormKey(msg)
 	case modeReconcileForm:
 		return m.handleReconcileFormKey(msg)
@@ -285,6 +293,12 @@ func (m *Model) handleListKey(msg tea.KeyPressMsg) (screens.Screen, tea.Cmd) {
 		return m, m.loadDetail(row.ID)
 	case key.Matches(msg, m.km.Add):
 		m.openAddForm()
+	case key.Matches(msg, m.km.Edit):
+		row := m.focused().SelectedRow()
+		if row == nil {
+			return m, nil
+		}
+		m.openEditForm(row.ID)
 	case key.Matches(msg, m.km.Archive):
 		row := m.focused().SelectedRow()
 		if row == nil {
@@ -449,6 +463,9 @@ func (m *Model) handleFormKey(msg tea.KeyPressMsg) (screens.Screen, tea.Cmd) {
 			m.form.Next()
 			return m, nil
 		}
+		if m.mode == modeEditForm {
+			return m, m.submitEdit()
+		}
 		return m, m.submitAdd()
 	}
 	m.form.Update(msg)
@@ -467,6 +484,71 @@ func (m *Model) submitAdd() tea.Cmd {
 			return screens.ErrorMsg{Err: err}
 		}
 		if _, err := m.uc.ApplyAddAccount(ctx, plan); err != nil {
+			return screens.ErrorMsg{Err: err}
+		}
+		return m.fetch(ctx)
+	}
+}
+
+// accountEditValues holds the edit form fields as text, to tell which ones the user changed.
+type accountEditValues struct {
+	name, desc, kind, iban, opening string
+}
+
+func (m *Model) openEditForm(name string) {
+	var acct domain.Account
+	for _, b := range m.balances {
+		if b.Account.Name == name {
+			acct = b.Account
+		}
+	}
+	m.editTarget = name
+	m.editOrig = accountEditValues{
+		name: acct.Name, desc: acct.Description, kind: string(acct.Kind), iban: acct.IBAN,
+		opening: domain.FormatAmount(acct.OpeningBalance, m.loc),
+	}
+	m.openAddForm() // builds name, kind and opening fields with their suggestions
+	m.descField = components.NewAutocomplete("Description:", "optional", m.th)
+	m.ibanField = components.NewAutocomplete("IBAN:", "optional", m.th)
+	m.nameField.SetValue(m.editOrig.name)
+	m.descField.SetValue(m.editOrig.desc)
+	m.kindField.SetValue(m.editOrig.kind)
+	m.ibanField.SetValue(m.editOrig.iban)
+	m.openField.SetValue(m.editOrig.opening)
+	m.form = components.NewForm(&m.nameField, &m.descField, &m.kindField, &m.ibanField, &m.openField)
+	m.mode = modeEditForm
+	m.form.Focus()
+}
+
+// changed returns a pointer to cur when it differs from orig, nil otherwise.
+func changed(cur, orig string) *string {
+	if cur == orig {
+		return nil
+	}
+	return &cur
+}
+
+func (m *Model) submitEdit() tea.Cmd {
+	o := m.editOrig
+	req := app.EditAccountRequest{
+		Account:        m.editTarget,
+		Name:           changed(m.nameField.Value(), o.name),
+		Description:    changed(m.descField.Value(), o.desc),
+		Kind:           changed(m.kindField.Value(), o.kind),
+		IBAN:           changed(m.ibanField.Value(), o.iban),
+		OpeningBalance: changed(m.openField.Value(), o.opening),
+	}
+	if req.Name == nil && req.Description == nil && req.Kind == nil && req.IBAN == nil && req.OpeningBalance == nil {
+		m.mode = modeList
+		return nil
+	}
+	return func() tea.Msg {
+		ctx := context.Background()
+		plan, err := m.uc.PlanEditAccount(ctx, req)
+		if err != nil {
+			return screens.ErrorMsg{Err: err}
+		}
+		if _, err := m.uc.ApplyEditAccount(ctx, plan); err != nil {
 			return screens.ErrorMsg{Err: err}
 		}
 		return m.fetch(ctx)
@@ -503,6 +585,9 @@ func (m *Model) View() string {
 	switch m.mode {
 	case modeForm:
 		return components.Modal(m.th, m.width, m.height, m.viewForm())
+	case modeEditForm:
+		return components.Modal(m.th, m.width, m.height,
+			m.th.Title.Render("Edit account")+"\n\n"+m.form.View()+"\n\n"+m.th.Muted.Render("enter next/save · esc cancel"))
 	case modeReconcileForm:
 		return components.Modal(m.th, m.width, m.height, m.viewReconcileForm())
 	case modeReconcilePreview:
