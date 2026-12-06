@@ -164,3 +164,40 @@ func TestPendingActionErrorSurfaces(t *testing.T) {
 		t.Fatalf("the dialog must close on failure, mode=%v", m.mode)
 	}
 }
+
+func TestBookPendingNeedsNoRecurrence(t *testing.T) {
+	m, fp := pendingScreen(t)
+	m.SetPendingActions(nil) // "b" must not depend on the recurrence or loan port
+	var scr screens.Screen = m
+	scr, _ = typeKey(scr, "b")
+	if m.mode != modeConfirm || !strings.Contains(scr.View(), "Pending row") {
+		t.Fatalf("expected a confirm dialog naming the row:\n%s", scr.View())
+	}
+	scr, _ = typeKey(scr, "n")
+	if m.mode != modeList || m.selectedTx().Transaction.Status != domain.StatusPending {
+		t.Fatal("declining must leave the row pending")
+	}
+	scr, _ = typeKey(scr, "b")
+	scr, cmd := typeKey(scr, "y")
+	scr = run(t, scr, cmd)
+	if len(fp.confirmed) != 0 {
+		t.Fatalf("b must not go through the recurrence port: %v", fp.confirmed)
+	}
+	for _, it := range m.items {
+		if it.Transaction.Description == "Pending row" && it.Transaction.Status != domain.StatusBooked {
+			t.Fatalf("row is still %s", it.Transaction.Status)
+		}
+	}
+	_ = scr
+}
+
+func TestBookKeyIgnoresBookedRows(t *testing.T) {
+	m, _ := pendingScreen(t)
+	var scr screens.Screen = m
+	scr, _ = typeKey(scr, "j") // the older, booked row
+	scr, cmd := typeKey(scr, "b")
+	if cmd != nil || m.mode != modeList {
+		t.Fatalf("b on a booked row must do nothing (mode=%v)", m.mode)
+	}
+	_ = scr
+}
