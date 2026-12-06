@@ -10,7 +10,8 @@ INSERT INTO recurrences (
     day_of_month,
     start_date,
     end_date,
-    next_date
+    next_date,
+    loan_id
 )
 VALUES (
     @account_id,
@@ -23,7 +24,8 @@ VALUES (
     @day_of_month,
     @start_date,
     @end_date,
-    @next_date
+    @next_date,
+    @loan_id
 )
 RETURNING
     *;
@@ -42,6 +44,7 @@ SET
     start_date = @start_date,
     end_date = @end_date,
     next_date = @next_date,
+    loan_id = @loan_id,
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 WHERE id = @id;
 

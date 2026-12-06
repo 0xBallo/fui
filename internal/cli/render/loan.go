@@ -57,6 +57,7 @@ type LoanDTO struct {
 	RateType         string         `json:"rate_type"`
 	DebitAccount     string         `json:"debit_account"`
 	LiabilityAccount string         `json:"liability_account"`
+	InstallmentFee   int64          `json:"installment_fee"`
 	Events           []LoanEventDTO `json:"events,omitempty"`
 }
 
@@ -72,6 +73,7 @@ func loanDTO(v LoanView) LoanDTO {
 		RateType:         string(v.Loan.RateType),
 		DebitAccount:     v.DebitAccountName,
 		LiabilityAccount: v.Account.Name,
+		InstallmentFee:   v.Loan.InstallmentFee.Minor(),
 	}
 	for _, e := range v.Events {
 		out.Events = append(out.Events, loanEventDTO(e))
@@ -91,8 +93,22 @@ func loanRows(v LoanView, f Format, loc domain.Locale) Rows {
 			{"rate_type", string(v.Loan.RateType)},
 			{"debit_account", v.DebitAccountName},
 			{"liability_account", v.Account.Name},
+			{"installment_fee", feeCell(f, v.Loan, loc)},
 		},
 	}
+}
+
+// feeCell renders the loan's installment fee, zero in the principal currency when it has none.
+func feeCell(f Format, l domain.Loan, loc domain.Locale) string {
+	fee := l.InstallmentFee
+	if fee.Currency().IsZero() {
+		zero, err := domain.NewMoney(0, l.Principal.Currency())
+		if err != nil {
+			return ""
+		}
+		fee = zero
+	}
+	return moneyCell(f, fee, loc)
 }
 
 func loanEventRows(events []domain.LoanEvent, f Format, loc domain.Locale) Rows {

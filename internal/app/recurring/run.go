@@ -41,6 +41,9 @@ func (s *Service) PlanRun(ctx context.Context, enabled module.Set, req RunReques
 			return fmt.Errorf("list due recurrences: %w", err)
 		}
 		for _, rec := range due {
+			if rec.LoanID != 0 && !enabled.Has(module.Loans) {
+				continue // a loan projection runs only with its module
+			}
 			created, next, err := occurrences(rec, until)
 			if err != nil {
 				return err

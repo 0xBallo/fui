@@ -72,7 +72,7 @@ stdout 'Netflix'
 # loan confirm: principal transfer and interest rows disappear on undo
 exec fui module enable loans
 exec fui loan add Mutuo --kind mortgage --principal 12000 --disbursed 2025-12-01 --term-months 120 --rate-type fixed --rate 3,00 --debit Checking --computed
-exec fui loan run --loan Mutuo --until 2026-01-15 --yes
+exec fui recurring run --until 2026-02-01 --yes
 exec fui tx list --json
 stdout 'Mutuo'
 ! stdout '"kind":"transfer"'

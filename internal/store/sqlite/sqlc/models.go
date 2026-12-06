@@ -138,18 +138,19 @@ type ImportBatchFloor struct {
 }
 
 type Loan struct {
-	ID                 int64
-	Kind               string
-	PrincipalMinor     int64
-	Currency           string
-	DisbursedOn        string
-	TermMonths         int64
-	RateType           string
-	DebitAccountID     int64
-	CreatedAt          string
-	UpdatedAt          string
-	Name               string
-	LiabilityAccountID sql.NullInt64
+	ID                  int64
+	Kind                string
+	PrincipalMinor      int64
+	Currency            string
+	DisbursedOn         string
+	TermMonths          int64
+	RateType            string
+	DebitAccountID      int64
+	CreatedAt           string
+	UpdatedAt           string
+	Name                string
+	LiabilityAccountID  sql.NullInt64
+	InstallmentFeeMinor int64
 }
 
 type LoanEvent struct {
@@ -241,6 +242,7 @@ type Recurrence struct {
 	NextDate    sql.NullString
 	CreatedAt   string
 	UpdatedAt   string
+	LoanID      sql.NullInt64
 }
 
 type Rule struct {

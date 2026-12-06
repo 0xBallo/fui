@@ -9,7 +9,7 @@ import (
 )
 
 // CatchupSource is a use case that can materialise what became due since the last run (pending
-// recurring occurrences, pending loan installments). It is defined here, by its consumer, so app
+// recurring occurrences, the recurrences that project loan installments). It is defined here, by its consumer, so app
 // does not import the packages that implement it.
 type CatchupSource interface {
 	// CatchUp creates everything due through today and returns how many transactions it created.

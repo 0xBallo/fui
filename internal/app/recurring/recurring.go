@@ -310,6 +310,13 @@ func (s *Service) PlanRemove(ctx context.Context, enabled module.Set, id app.Rec
 		if err != nil {
 			return fmt.Errorf("get recurrence %d: %w", id, err)
 		}
+		if rec.LoanID != 0 {
+			return &domain.Error{
+				Code:    domain.CodeInvalidValue,
+				Message: "the recurrence projects a loan's installments and ends with the loan: set --end to stop it earlier",
+				Details: map[string]any{"field": "id", "value": int64(id)},
+			}
+		}
 		acct, err := r.Accounts().Get(ctx, rec.AccountID)
 		if err != nil {
 			return fmt.Errorf("get account: %w", err)

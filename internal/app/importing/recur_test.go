@@ -13,12 +13,13 @@ func withModules(m module.Set) func(*importing.PlanRequest) {
 	return func(r *importing.PlanRequest) { r.Modules = m }
 }
 
-// seedPendingRecurrenceTx inserts a pending transaction linked to a (fake, non-zero) recurrence.
+// seedPendingRecurrenceTx inserts a pending transaction linked to a fake recurrence: an ID no row
+// has, so it is never mistaken for the projection of a loan a test seeds too.
 func (e env) seedPendingRecurrenceTx(t tb, acct domain.Account, d domain.Date, amount int64, desc string) domain.Transaction {
 	t.Helper()
 	return e.seedTx(t, domain.Transaction{
 		AccountID: acct.ID, Date: d, DueDate: d, Amount: money(amount), Description: desc,
-		Status: domain.StatusPending, Kind: domain.KindPayment, RecurrenceID: 1,
+		Status: domain.StatusPending, Kind: domain.KindPayment, RecurrenceID: 1000,
 	})
 }
 

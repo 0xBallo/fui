@@ -145,8 +145,8 @@ func TestLoanConfirmWarnsOnMismatch(t *testing.T) {
 	); err != nil {
 		t.Fatalf("loan add: %v (stderr=%q)", err, h.err.String())
 	}
-	if err := h.run(newLoanCmd(h.deps), "loan", "run", "--loan", "Mutuo", "--until", "2027-01-01", "--yes", "--json"); err != nil {
-		t.Fatalf("loan run: %v (stderr=%q)", err, h.err.String())
+	if err := h.run(newRecurringCmd(h.deps), "recurring", "run", "--until", "2027-01-01", "--yes", "--json"); err != nil {
+		t.Fatalf("recurring run: %v (stderr=%q)", err, h.err.String())
 	}
 
 	ctx := context.Background()
@@ -220,11 +220,12 @@ func TestLoanCommands(t *testing.T) {
 		t.Fatalf("loan event output = %q", h.out.String())
 	}
 
-	if err := h.run(newLoanCmd(h.deps), "loan", "run", "--loan", "Mutuo", "--until", "2027-12-31", "--yes", "--json"); err != nil {
-		t.Fatalf("loan run: %v (stderr=%q)", err, h.err.String())
+	// The event restarted the projection from its date: 12 monthly installments remain.
+	if err := h.run(newRecurringCmd(h.deps), "recurring", "run", "--until", "2027-12-31", "--yes", "--json"); err != nil {
+		t.Fatalf("recurring run: %v (stderr=%q)", err, h.err.String())
 	}
 	if !strings.Contains(h.out.String(), `"created":12`) {
-		t.Fatalf("loan run output = %q", h.out.String())
+		t.Fatalf("recurring run output = %q", h.out.String())
 	}
 
 	ctx := context.Background()
@@ -243,4 +244,61 @@ func TestLoanCommands(t *testing.T) {
 	if !strings.Contains(h.out.String(), `"transaction"`) {
 		t.Fatalf("loan confirm output = %q", h.out.String())
 	}
+}
+
+func TestLoanFeeAndLink(t *testing.T) {
+	h := newLendingStandalone(t)
+	h.seedAccount(t, "Checking")
+
+	if err := h.run(newLoanCmd(h.deps),
+		"loan", "add", "Mutuo", "--kind", "mortgage", "--principal", "12000", "--term-months", "12",
+		"--rate-type", "fixed", "--rate", "3.00", "--debit", "Checking", "--fee", "4.00", "--json",
+	); err != nil {
+		t.Fatalf("loan add: %v (stderr=%q)", err, h.err.String())
+	}
+	if !strings.Contains(h.out.String(), `"installment_fee":400`) {
+		t.Fatalf("loan add output = %q, want the installment fee", h.out.String())
+	}
+	if err := h.run(newLoanCmd(h.deps), "loan", "schedule", "Mutuo", "--json"); err != nil {
+		t.Fatalf("loan schedule: %v (stderr=%q)", err, h.err.String())
+	}
+	if !strings.Contains(h.out.String(), `"fees":400`) {
+		t.Fatalf("loan schedule output = %q, want the fee on every installment", h.out.String())
+	}
+
+	ctx := context.Background()
+	var paid domain.Transaction
+	err := h.store.WithTx(ctx, func(r app.Repos) error {
+		accts, err := r.Accounts().List(ctx)
+		if err != nil {
+			return err
+		}
+		amount := mustMoney(t, -101_995, accts[0].Currency)
+		paid, err = r.Transactions().Insert(ctx, domain.Transaction{
+			AccountID: accts[0].ID, Date: mustDate(t, "2026-12-12"), Amount: amount,
+			Status: domain.StatusBooked, Kind: domain.KindPayment, Description: "Rata mutuo",
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("seed payment: %v", err)
+	}
+	if err := h.run(newLoanCmd(h.deps), "loan", "link", strconv.FormatInt(int64(paid.ID), 10), "--loan", "Mutuo", "--json"); err != nil {
+		t.Fatalf("loan link: %v (stderr=%q)", err, h.err.String())
+	}
+	if out := h.out.String(); !strings.Contains(out, `"due":"2026-12-11"`) || !strings.Contains(out, `"fees":400`) {
+		t.Fatalf("loan link output = %q, want the 2026-12-11 installment with its fee", out)
+	}
+	if err := h.run(newLoanCmd(h.deps), "loan", "link", strconv.FormatInt(int64(paid.ID), 10), "--loan", "Mutuo"); err == nil {
+		t.Fatal("linked the same payment twice")
+	}
+}
+
+func mustDate(t *testing.T, s string) domain.Date {
+	t.Helper()
+	d, err := domain.ParseDate(s)
+	if err != nil {
+		t.Fatalf("ParseDate: %v", err)
+	}
+	return d
 }

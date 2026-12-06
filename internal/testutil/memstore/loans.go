@@ -158,6 +158,11 @@ func (l loans) Delete(_ context.Context, id domain.LoanID) error {
 		}
 	}
 	delete(l.st.LoanEvents, id)
+	for rid, rec := range l.st.Recurs {
+		if rec.LoanID == id {
+			delete(l.st.Recurs, rid)
+		}
+	}
 	for key := range maps.Keys(l.st.InstallmentLinks) {
 		if key.loanID == id {
 			delete(l.st.InstallmentLinks, key)

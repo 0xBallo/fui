@@ -367,6 +367,42 @@ func TestComputeSchedule_bankInstallmentOverride(t *testing.T) {
 	}
 }
 
+// TestComputeSchedule_installmentFee checks that the loan's collection fee lands on every
+// installment as Fees, leaving principal and interest as without it.
+func TestComputeSchedule_installmentFee(t *testing.T) {
+	t.Parallel()
+
+	plain := refLoan(t)
+	withFee := plain
+	withFee.InstallmentFee = money(t, 400, "EUR")
+	if _, err := NewLoan(withFee); err != nil {
+		t.Fatalf("NewLoan with fee: %v", err)
+	}
+	r := annualRate(t, 350)
+	a, err := ComputeSchedule(plain, plain.DisbursedOn, r, plain.TermMonths, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ComputeSchedule(withFee, withFee.DisbursedOn, r, withFee.TermMonths, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range a.Installments {
+		x, y := a.Installments[i], b.Installments[i]
+		if y.Fees.Minor() != 400 || x.Fees.Minor() != 0 || x.Principal != y.Principal || x.Interest != y.Interest {
+			t.Fatalf("installment %d: without fee %+v, with fee %+v", i, x, y)
+		}
+	}
+
+	for name, fee := range map[string]Money{"negative": money(t, -1, "EUR"), "other currency": money(t, 400, "USD")} {
+		bad := plain
+		bad.InstallmentFee = fee
+		if _, err := NewLoan(bad); !errors.Is(err, ErrInvalidValue) {
+			t.Errorf("%s fee: err = %v, want invalid value", name, err)
+		}
+	}
+}
+
 // TestComputeSchedule_singleInstallment verifies a 1-month schedule.
 func TestComputeSchedule_singleInstallment(t *testing.T) {
 	t.Parallel()

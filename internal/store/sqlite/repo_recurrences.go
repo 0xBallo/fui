@@ -156,6 +156,7 @@ func toInsertRecurrenceParams(in app.Recurrence) gen.InsertRecurrenceParams {
 		StartDate:   in.Start.String(),
 		EndDate:     toNullDate(in.End),
 		NextDate:    toNullDate(in.NextDate),
+		LoanID:      toNullInt64(in.LoanID),
 	}
 }
 
@@ -174,6 +175,7 @@ func toUpdateRecurrenceParams(in app.Recurrence) gen.UpdateRecurrenceParams {
 		StartDate:   insert.StartDate,
 		EndDate:     insert.EndDate,
 		NextDate:    insert.NextDate,
+		LoanID:      insert.LoanID,
 	}
 }
 
@@ -202,6 +204,7 @@ func toRecurrence(row gen.Recurrence) (app.Recurrence, error) {
 		Amount:      amount,
 		Rule:        rule,
 		Start:       start,
+		LoanID:      domain.LoanID(nullInt64OrZero(row.LoanID)),
 	}
 	if row.NextDate.Valid {
 		out.NextDate, err = domain.ParseDate(row.NextDate.String)

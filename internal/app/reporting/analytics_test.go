@@ -636,6 +636,36 @@ func TestForecastIgnoresLoanInterestHistory(t *testing.T) {
 	}
 }
 
+// A loan's installments enter the forecast once, through the recurrence that projects them.
+func TestForecastCountsProjectedInstallmentsOnce(t *testing.T) {
+	f := newFx(t, module.Loans)
+	ctx := context.Background()
+	base, err := f.svc.Forecast(ctx, reporting.ForecastRequest{HorizonDays: 90})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loans := lending.New(f.store, clock.NewFixed(date("2026-03-15").In(time.UTC)), nil, lending.Config{})
+	p, err := loans.PlanAdd(ctx, f.cfg.Modules, lending.AddRequest{
+		Name: "Mutuo", Kind: "mortgage", Principal: "1200", Disbursed: "2026-03-01", TermMonths: 12,
+		RateType: "fixed", Rate: "3.5", Debit: "Main", Fee: "4.00",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loans.ApplyAdd(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	with, err := f.svc.Forecast(ctx, reporting.ForecastRequest{HorizonDays: 90})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Three dues (04-01, 05-01, 06-01) fall in the 90 days from 2026-03-15.
+	want := 3 * -p.Projection.Amount.Minor()
+	if got := base.Total[90].Amount.Minor - with.Total[90].Amount.Minor; got != want {
+		t.Fatalf("installments lowered the forecast by %d, want %d", got, want)
+	}
+}
+
 func TestForecastMinimumBalance(t *testing.T) {
 	f := newFx(t)
 	seedHistory(t, f)

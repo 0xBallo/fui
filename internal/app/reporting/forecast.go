@@ -248,24 +248,13 @@ func (a *Analytics) flows(ctx context.Context, r app.Repos, accts []domain.Accou
 			out = append(out, domain.ForecastFlow{AccountID: t.AccountID, Date: t.Date, Amount: t.Amount})
 		}
 	}
-	recs, err := r.Recurrences().List(ctx)
+	recFlows, projected, err := a.recurrenceFlows(ctx, r, liquid, first, end)
 	if err != nil {
-		return nil, fmt.Errorf("list recurrences: %w", err)
+		return nil, err
 	}
-	for _, rec := range recs {
-		if _, ok := liquid[rec.AccountID]; !ok {
-			continue
-		}
-		dr := domain.Recurrence{
-			AccountID: rec.AccountID, CategoryID: rec.CategoryID, Description: rec.Description, Amount: rec.Amount,
-			Rule: rec.Rule, Start: rec.Start, End: rec.End, NextDate: rec.NextDate,
-		}
-		for _, d := range domain.Expand(dr, first, end) {
-			out = append(out, domain.ForecastFlow{AccountID: rec.AccountID, Date: d, Amount: rec.Amount})
-		}
-	}
+	out = append(out, recFlows...)
 	if a.cfg.Modules.Has(module.Loans) {
-		inst, err := a.installmentFlows(ctx, r, liquid, first, end)
+		inst, err := a.installmentFlows(ctx, r, liquid, projected, first, end)
 		if err != nil {
 			return nil, err
 		}
@@ -278,15 +267,50 @@ func (a *Analytics) flows(ctx context.Context, r app.Repos, accts []domain.Accou
 	return append(out, est...), nil
 }
 
-// installmentFlows are the installments due in [from, to] that no transaction covers yet.
-func (a *Analytics) installmentFlows(ctx context.Context, r app.Repos, liquid map[domain.AccountID]domain.Account, from, to domain.Date) ([]domain.ForecastFlow, error) {
+// recurrenceFlows are the occurrences in [from, to] of the recurrences on liquid accounts, loan
+// projections only with the loans module; projected holds the loans a recurrence projects.
+func (a *Analytics) recurrenceFlows(
+	ctx context.Context, r app.Repos, liquid map[domain.AccountID]domain.Account, first, end domain.Date,
+) ([]domain.ForecastFlow, map[domain.LoanID]bool, error) {
+	var out []domain.ForecastFlow
+	recs, err := r.Recurrences().List(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list recurrences: %w", err)
+	}
+	projected := map[domain.LoanID]bool{}
+	for _, rec := range recs {
+		if rec.LoanID != 0 {
+			if !a.cfg.Modules.Has(module.Loans) {
+				continue
+			}
+			projected[rec.LoanID] = true
+		}
+		if _, ok := liquid[rec.AccountID]; !ok {
+			continue
+		}
+		dr := domain.Recurrence{
+			AccountID: rec.AccountID, CategoryID: rec.CategoryID, Description: rec.Description, Amount: rec.Amount,
+			Rule: rec.Rule, Start: rec.Start, End: rec.End, NextDate: rec.NextDate,
+		}
+		for _, d := range domain.Expand(dr, first, end) {
+			out = append(out, domain.ForecastFlow{AccountID: rec.AccountID, Date: d, Amount: rec.Amount})
+		}
+	}
+	return out, projected, nil
+}
+
+// installmentFlows are the installments due in [from, to] that no transaction covers yet, of the
+// loans no recurrence projects (a projected loan's installments are the recurrence's flows).
+func (a *Analytics) installmentFlows(
+	ctx context.Context, r app.Repos, liquid map[domain.AccountID]domain.Account, projected map[domain.LoanID]bool, from, to domain.Date,
+) ([]domain.ForecastFlow, error) {
 	loans, err := r.Loans().List(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list loans: %w", err)
 	}
 	var out []domain.ForecastFlow
 	for _, loan := range loans {
-		if _, ok := liquid[loan.DebitAccount]; !ok {
+		if _, ok := liquid[loan.DebitAccount]; !ok || projected[loan.ID] {
 			continue
 		}
 		starts, err := versionStarts(ctx, r, loan)

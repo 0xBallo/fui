@@ -75,7 +75,7 @@ Il dominio ruota attorno a conti e transazioni; categorie, tag, budget, ricorren
 | Titolo | Strumento finanziario detenuto in un conto di investimento | nome, ticker o ISIN, tipo (azione, ETF, obbligazione, fondo, cripto), valuta, precisione della quantità (es. 8 decimali per le cripto, salvata come intero, immutabile dopo la creazione), prezzi manuali per data con almeno 8 cifre decimali di precisione (sempre interi, mai numeri in virgola mobile) |
 | Operazione su titolo | Acquisto, vendita o provento; la posizione è la somma delle operazioni e vale quantità × ultimo prezzo noto | data, conto, titolo, tipo (acquisto, vendita, dividendo o cedola), quantità, prezzo unitario, commissioni, movimento di liquidità collegato |
 | Bene | Bene non finanziario dell'utente; entra nel patrimonio netto all'ultima valutazione | nome, tipo (immobile, veicolo, altro), data e valore di acquisto, valutazioni manuali per data, finanziamento collegato (opzionale) |
-| Finanziamento | Mutuo o prestito, gestito come conto passività con saldo pari al debito residuo | tipo (mutuo, prestito), capitale erogato, data di erogazione, durata, tipo di tasso (fisso, variabile, misto), conto di addebito delle rate |
+| Finanziamento | Mutuo o prestito, gestito come conto passività con saldo pari al debito residuo | tipo (mutuo, prestito), capitale erogato, data di erogazione, durata, tipo di tasso (fisso, variabile, misto), conto di addebito delle rate, spese di incasso per rata |
 | Piano di ammortamento | Versione del piano delle rate, valida da una data | data di validità, origine (importato o calcolato), tasso; rate con scadenza, quota capitale, quota interessi, spese, debito residuo |
 | Evento di finanziamento | Fatto che cambia il piano | tipo (variazione tasso, rinegoziazione, estinzione parziale), data, nuovi valori (tasso, rata, durata, capitale rimborsato) |
 
@@ -121,11 +121,11 @@ Il binario si chiama `fui`: senza argomenti apre la TUI, con un sottocomando ese
 | `fui tag add / list / rm` | Gestisce i tag | `fui tag add vacanze-2026` |
 | `fui budget set / list / status / assign / move / copy` | Crea o aggiorna un budget (`--category`, `--tag`, `--period month\|year`, `--warn`, `--over`, `--no-carry`), ne controlla lo stato; con le buste assegna e sposta importi; `copy --from MESE` copia i budget da un mese precedente | `fui budget set Spesa 400 --month 2026-11 --warn 80 --over 100` |
 | `fui recurring add / list / edit / rm / run / skip / confirm` | Gestisce le ricorrenze; `edit` e `rm` usano l'id della ricorrenza (non ha un nome), come `skip` e `confirm` | `fui recurring run --until today` |
-| `fui loan add / show / schedule / event` | Gestisce mutui e prestiti, i piani di ammortamento e i loro eventi | `fui loan event Mutuo --rate 3,15 --from 2027-01-01` |
+| `fui loan add / show / schedule / event / link / confirm` | Gestisce mutui e prestiti, i piani di ammortamento e i loro eventi; `link` collega movimenti esistenti come rate o estinzione parziale, `confirm` conferma una rata in sospeso | `fui loan link 412 418 --loan Mutuo` |
 | `fui security add / list / edit / rm / price` | Gestisce titoli e cripto e i loro prezzi manuali (moduli investments, crypto); la precisione della quantità non cambia dopo la creazione | `fui security add 'VWCE ETF' --kind etf --ticker VWCE --currency EUR` |
 | `fui invest buy / sell / dividend / coupon / list / edit / rm` | Registra, elenca, corregge ed elimina acquisti, vendite, dividendi e cedole, con liquidità collegata opzionale | `fui invest buy VWCE --account Broker --quantity 10 --price 100` |
 | `fui position list` | Mostra le posizioni calcolate (costo medio ponderato, valore, utile); `--by-security` le somma per titolo su tutti i conti | `fui position list --date 2026-03-31 --json` |
-| `fui undo` | Annulla l'ultima scrittura su transazioni (add, edit, rm, transfer, split e unsplit, categorizzazione, tag e untag, applicazione di regole, conferma di ricorrenze e rate); mostra sempre l'anteprima | `fui undo --yes` |
+| `fui undo` | Annulla l'ultima scrittura su transazioni (add, edit, rm, transfer, split e unsplit, categorizzazione, tag e untag, applicazione di regole, conferma di ricorrenze e rate, collegamento di rate); mostra sempre l'anteprima | `fui undo --yes` |
 | `fui asset add / list / show / edit / rm / value / value rm / link / unlink` | Gestisce i beni, le loro valutazioni e il collegamento a un finanziamento | `fui asset value Casa 320000 --date 2026-12-31` |
 | `fui rule add / list / edit / rm / test / apply` | Gestisce le regole di categorizzazione; `rule test` accetta solo il testo (conto e importo sono facoltativi e, se mancano, le condizioni relative sono segnalate come non valutate) | `fui rule test "AMAZON"` |
 | `fui connector list / show / test` | Elenca i connettori installati, ne mostra i parametri e ne prova l'output senza importare | `fui connector test fineco-pdf estratto.pdf` |
@@ -152,7 +152,7 @@ Il binario si chiama `fui`: senza argomenti apre la TUI, con un sottocomando ese
 - **Input interattivo:** se mancano campi obbligatori e c'è un terminale, FUI li chiede; con `--no-input` o senza terminale fallisce con un messaggio chiaro.
 - **Riferimenti per nome:** conti, categorie e tag si indicano per nome con corrispondenza parziale; se il nome è ambiguo, FUI elenca le opzioni ed esce con errore.
 - **Importi e date:** accetta virgola o punto decimale secondo il locale; date assolute (`2026-11-09`) e relative (`today`, `yesterday`, `-3d`).
-- **Registrazione all'avvio:** all'avvio di CLI e TUI le ricorrenze e le rate dei finanziamenti scadute sono registrate in automatico come in sospeso, solo per i moduli attivi e in modo idempotente; `recurring run --until` e `loan run` servono ad anticiparle. Il passaggio è saltato per `help`, `completion`, `init`, `reset`, `restore`, `backup`, `version` e quando l'archivio manca o è bloccato.
+- **Registrazione all'avvio:** all'avvio di CLI e TUI le ricorrenze scadute, comprese quelle che proiettano le rate dei finanziamenti, sono registrate in automatico come in sospeso, solo per i moduli attivi e in modo idempotente; un finanziamento che non ha ancora la sua ricorrenza (creato da un import o prima delle proiezioni) la riceve da oggi in poi. `recurring run --until` serve ad anticiparle. Il passaggio è saltato per `help`, `completion`, `init`, `reset`, `restore`, `backup`, `version` e quando l'archivio manca o è bloccato.
 - **Anteprima:** `--dry-run` su import, applicazione regole, ricorrenze e modifiche di massa.
 - **Aiuto:** `--help` su ogni comando, con almeno un esempio; completamento per bash, zsh e fish.
 
@@ -448,17 +448,28 @@ Mutui e prestiti sono conti passività con un piano di ammortamento versionato: 
 
 **Eventi** — variazione del tasso, rinegoziazione ed estinzione parziale creano una nuova versione del piano valida da una data. Le rate con scadenza precedente restano invariate, così lo storico e i report passati non cambiano.
 
+**Spese di incasso** — la banca può aggiungere a ogni rata una spesa fissa (es. 4,00 €) che non riduce né il capitale né gli interessi: si indica con `loan add --fee`, entra nella colonna spese di ogni rata calcolata e alla conferma diventa un'uscita a sé nella categoria «Loan fees», separata dagli interessi («Loan interest»).
+
+**Proiezione delle rate** — le rate da pagare sono una proiezione, salvata come ricorrenza mensile posseduta dal finanziamento.
+
+1. Alla creazione FUI aggiunge la ricorrenza sul conto di addebito: importo della prima rata ancora da pagare (capitale, interessi e spese), dalla prima scadenza da oggi in poi fino all'ultima. Le rate già scadute non sono proiettate: si collegano ai movimenti importati con `loan link`.
+2. La ricorrenza compare in `recurring list` e si modifica come le altre (importo, giorno, fine); le singole rate in sospeso si modificano o si saltano come ogni transazione in sospeso. Non si elimina: finisce con il finanziamento, e `--end` la ferma prima.
+3. Variazione del tasso, rinegoziazione ed estinzione parziale chiudono la ricorrenza il giorno prima della data dell'evento (o di oggi, se l'evento è passato), eliminano le sue rate in sospeso da quella data e ne aprono una nuova con l'importo del nuovo piano.
+4. Con il modulo disattivato la ricorrenza resta ma non genera rate.
+
 **Collegamento con i movimenti**
 
-1. Ogni rata del piano genera una transazione attesa in stato in sospeso sul conto di addebito.
-2. Quando l'utente la conferma, o un import trova l'addebito corrispondente, FUI la divide: la quota capitale diventa un trasferimento verso il conto del finanziamento, interessi e spese diventano uscite in una categoria dedicata.
-3. Se l'importo addebitato differisce da quello previsto, FUI lo segnala e propone di registrare una variazione di tasso.
+1. Quando l'utente conferma una rata in sospeso della proiezione (`loan confirm`, `c` nella TUI), o un import trova l'addebito corrispondente, FUI la collega alla rata del piano in vigore che scade più vicino alla sua data e la divide: la quota capitale diventa un trasferimento verso il conto del finanziamento, gli interessi un'uscita in «Loan interest», le spese di incasso un'uscita in «Loan fees». `recurring confirm` rifiuta le rate dei finanziamenti, perché non le dividerebbe.
+2. `loan link TX... --loan NOME` collega movimenti già registrati (tipicamente importati prima del finanziamento): ognuno paga la rata non ancora pagata che scade più vicino alla sua data entro 15 giorni, oppure quella indicata con `--due`, ed è diviso come sopra; la rata in sospeso della proiezione per la stessa scadenza viene eliminata, così non resta un doppione. Movimenti riconciliati, entrate e trasferimenti sono rifiutati.
+3. `loan link TX --loan NOME --prepayment --mode reduce_installment|reduce_term` registra il movimento come estinzione parziale alla sua data: diventa un trasferimento verso il conto del finanziamento e genera l'evento con la nuova versione del piano e la nuova proiezione. Non si annulla con `undo`.
+4. Se l'importo addebitato differisce da quello previsto, FUI lo segnala e propone di registrare una variazione di tasso; la differenza va negli interessi.
 
 **Regole**
 
 - La quota capitale riduce il debito e non conta come spesa né nei budget.
 - Il debito residuo entra nel patrimonio netto come valore negativo.
-- Un'estinzione parziale chiede se ridurre la rata o la durata, poi genera la nuova versione del piano.
+- Un'estinzione parziale chiede se ridurre la rata o la durata, poi genera la nuova versione del piano e la nuova proiezione.
+- La previsione di cassa conta le rate una sola volta, tramite la ricorrenza che le proietta.
 
 ## Budget
 

@@ -111,6 +111,9 @@ type Loan struct {
 	TermMonths         int   // original contractual duration in months
 	RateType           RateType
 	DebitAccount       AccountID // account from which instalments are debited
+	// InstallmentFee is the fixed collection fee the bank adds to every installment; it repays
+	// neither principal nor interest. The zero Money means no fee.
+	InstallmentFee Money
 }
 
 // NewLoan validates l and returns it with the name trimmed. The name and the liability account
@@ -146,6 +149,12 @@ func NewLoan(l Loan) (Loan, error) {
 	}
 	if l.DebitAccount == 0 {
 		return Loan{}, missingField("debit_account")
+	}
+	if !l.InstallmentFee.Currency().IsZero() &&
+		(l.InstallmentFee.Currency() != l.Principal.Currency() || l.InstallmentFee.Minor() < 0) {
+		return Loan{}, newError(ErrInvalidValue,
+			map[string]any{"field": "installment_fee", "value": l.InstallmentFee.Minor()},
+			"installment fee must be non-negative and in the principal currency")
 	}
 	if l.LiabilityAccountID == 0 {
 		return Loan{}, missingField("liability_account")

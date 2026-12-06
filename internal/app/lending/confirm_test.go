@@ -152,9 +152,21 @@ func TestConfirmPending(t *testing.T) {
 		e.add(t, addReq())
 		e.generate(t, "2026-02-01")
 		inst := e.pending(t)[0]
+		var rent app.Recurrence
+		err := e.store.WithTx(ctx, func(r app.Repos) (err error) {
+			rent, err = r.Recurrences().Insert(ctx, app.Recurrence{
+				AccountID: e.main.ID, Description: "Rent", Amount: money(-900),
+				Rule:  must(domain.NewRecurrenceRule(1, domain.RecurrenceMonths, 2)),
+				Start: date("2026-02-02"), NextDate: date("2026-03-02"),
+			})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 		rec := e.insert(t, domain.Transaction{
 			AccountID: e.main.ID, Date: date("2026-02-02"), Amount: money(-900), Status: domain.StatusPending,
-			Kind: domain.KindPayment, Description: "Rent", RecurrenceID: 1,
+			Kind: domain.KindPayment, Description: "Rent", RecurrenceID: domain.RecurrenceID(rent.ID),
 		})
 		plain := e.insert(t, domain.Transaction{
 			AccountID: e.main.ID, Date: date("2026-02-03"), Amount: money(-50), Status: domain.StatusPending,

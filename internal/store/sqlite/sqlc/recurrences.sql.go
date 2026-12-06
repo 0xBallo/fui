@@ -25,7 +25,7 @@ func (q *Queries) DeleteRecurrence(ctx context.Context, id int64) (int64, error)
 
 const dueRecurrences = `-- name: DueRecurrences :many
 SELECT
-    id, account_id, category_id, description, amount_minor, currency, every, unit, day_of_month, start_date, end_date, next_date, created_at, updated_at
+    id, account_id, category_id, description, amount_minor, currency, every, unit, day_of_month, start_date, end_date, next_date, created_at, updated_at, loan_id
 FROM recurrences
 WHERE next_date <= ?1
 ORDER BY next_date, id
@@ -55,6 +55,7 @@ func (q *Queries) DueRecurrences(ctx context.Context, untilDate sql.NullString) 
 			&i.NextDate,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.LoanID,
 		); err != nil {
 			return nil, err
 		}
@@ -71,7 +72,7 @@ func (q *Queries) DueRecurrences(ctx context.Context, untilDate sql.NullString) 
 
 const getRecurrence = `-- name: GetRecurrence :one
 SELECT
-    id, account_id, category_id, description, amount_minor, currency, every, unit, day_of_month, start_date, end_date, next_date, created_at, updated_at
+    id, account_id, category_id, description, amount_minor, currency, every, unit, day_of_month, start_date, end_date, next_date, created_at, updated_at, loan_id
 FROM recurrences
 WHERE id = ?1
 `
@@ -94,6 +95,7 @@ func (q *Queries) GetRecurrence(ctx context.Context, id int64) (Recurrence, erro
 		&i.NextDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LoanID,
 	)
 	return i, err
 }
@@ -110,7 +112,8 @@ INSERT INTO recurrences (
     day_of_month,
     start_date,
     end_date,
-    next_date
+    next_date,
+    loan_id
 )
 VALUES (
     ?1,
@@ -123,10 +126,11 @@ VALUES (
     ?8,
     ?9,
     ?10,
-    ?11
+    ?11,
+    ?12
 )
 RETURNING
-    id, account_id, category_id, description, amount_minor, currency, every, unit, day_of_month, start_date, end_date, next_date, created_at, updated_at
+    id, account_id, category_id, description, amount_minor, currency, every, unit, day_of_month, start_date, end_date, next_date, created_at, updated_at, loan_id
 `
 
 type InsertRecurrenceParams struct {
@@ -141,6 +145,7 @@ type InsertRecurrenceParams struct {
 	StartDate   string
 	EndDate     sql.NullString
 	NextDate    sql.NullString
+	LoanID      sql.NullInt64
 }
 
 func (q *Queries) InsertRecurrence(ctx context.Context, arg InsertRecurrenceParams) (Recurrence, error) {
@@ -156,6 +161,7 @@ func (q *Queries) InsertRecurrence(ctx context.Context, arg InsertRecurrencePara
 		arg.StartDate,
 		arg.EndDate,
 		arg.NextDate,
+		arg.LoanID,
 	)
 	var i Recurrence
 	err := row.Scan(
@@ -173,13 +179,14 @@ func (q *Queries) InsertRecurrence(ctx context.Context, arg InsertRecurrencePara
 		&i.NextDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LoanID,
 	)
 	return i, err
 }
 
 const listRecurrences = `-- name: ListRecurrences :many
 SELECT
-    id, account_id, category_id, description, amount_minor, currency, every, unit, day_of_month, start_date, end_date, next_date, created_at, updated_at
+    id, account_id, category_id, description, amount_minor, currency, every, unit, day_of_month, start_date, end_date, next_date, created_at, updated_at, loan_id
 FROM recurrences
 ORDER BY id
 `
@@ -208,6 +215,7 @@ func (q *Queries) ListRecurrences(ctx context.Context) ([]Recurrence, error) {
 			&i.NextDate,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.LoanID,
 		); err != nil {
 			return nil, err
 		}
@@ -296,8 +304,9 @@ SET
     start_date = ?9,
     end_date = ?10,
     next_date = ?11,
+    loan_id = ?12,
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-WHERE id = ?12
+WHERE id = ?13
 `
 
 type UpdateRecurrenceParams struct {
@@ -312,6 +321,7 @@ type UpdateRecurrenceParams struct {
 	StartDate   string
 	EndDate     sql.NullString
 	NextDate    sql.NullString
+	LoanID      sql.NullInt64
 	ID          int64
 }
 
@@ -328,6 +338,7 @@ func (q *Queries) UpdateRecurrence(ctx context.Context, arg UpdateRecurrencePara
 		arg.StartDate,
 		arg.EndDate,
 		arg.NextDate,
+		arg.LoanID,
 		arg.ID,
 	)
 	if err != nil {

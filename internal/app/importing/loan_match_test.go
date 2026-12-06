@@ -7,6 +7,7 @@ import (
 
 	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/app/lending"
+	"github.com/0xballo/fui/internal/app/recurring"
 	"github.com/0xballo/fui/internal/clock"
 	"github.com/0xballo/fui/internal/domain"
 	"github.com/0xballo/fui/internal/module"
@@ -18,8 +19,8 @@ var (
 	bothOn    = must(module.Validate([]module.ID{module.Core, module.Recurring, module.Loans}))
 )
 
-// seedPendingLoan creates a 12-month loan debited from acct and the pending installments due through
-// 2026-03-01, which it returns ordered by date.
+// seedPendingLoan creates a 12-month loan debited from acct and the pending installments its
+// projection holds through 2026-03-01, which it returns ordered by date.
 func (e env) seedPendingLoan(t tb, acct domain.Account) []domain.Transaction {
 	t.Helper()
 	ctx := context.Background()
@@ -29,7 +30,8 @@ func (e env) seedPendingLoan(t tb, acct domain.Account) []domain.Transaction {
 		RateType: "fixed", Rate: "3.5", Debit: acct.Name,
 	}))
 	must(svc.ApplyAdd(ctx, p))
-	n := must(svc.ApplyInstallments(ctx, must(svc.PlanInstallments(ctx, bothOn, "", "2026-03-01"))))
+	rec := recurring.New(e.store, clock.NewFixed(date("2026-01-15").In(time.UTC)), e.backup, recurring.Config{})
+	n := must(rec.ApplyRun(ctx, must(rec.PlanRun(ctx, bothOn, recurring.RunRequest{Until: "2026-03-01"}))))
 	if n < 2 {
 		t.Fatalf("pending installments = %d, want >= 2", n)
 	}

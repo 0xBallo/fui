@@ -192,11 +192,13 @@ CREATE TABLE recurrences (
     end_date TEXT CHECK (end_date IS NULL OR length(end_date) = 10),
     next_date TEXT CHECK (next_date IS NULL OR length(next_date) = 10),
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    loan_id INTEGER REFERENCES loans (id) ON DELETE CASCADE
 ) STRICT;
 
 CREATE INDEX idx_recurrences_next_date_id ON recurrences (next_date, id);
 CREATE INDEX idx_recurrences_account_next_date ON recurrences (account_id, next_date, id);
+CREATE INDEX idx_recurrences_loan ON recurrences (loan_id);
 
 CREATE TABLE loans (
     id INTEGER PRIMARY KEY,
@@ -210,7 +212,8 @@ CREATE TABLE loans (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     name TEXT NOT NULL DEFAULT '',
-    liability_account_id INTEGER REFERENCES accounts (id) ON DELETE RESTRICT
+    liability_account_id INTEGER REFERENCES accounts (id) ON DELETE RESTRICT,
+    installment_fee_minor INTEGER NOT NULL DEFAULT 0 CHECK (installment_fee_minor >= 0)
 ) STRICT;
 
 CREATE UNIQUE INDEX idx_loans_name ON loans (name COLLATE NOCASE);

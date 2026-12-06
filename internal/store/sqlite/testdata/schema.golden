@@ -18,6 +18,7 @@ index|idx_loans_name|loans|CREATE UNIQUE INDEX idx_loans_name ON loans (name COL
 index|idx_reconciliations_account_closed_date|reconciliations|CREATE INDEX idx_reconciliations_account_closed_date
     ON reconciliations (account_id, closed_at, date DESC, id DESC)
 index|idx_recurrences_account_next_date|recurrences|CREATE INDEX idx_recurrences_account_next_date ON recurrences (account_id, next_date, id)
+index|idx_recurrences_loan|recurrences|CREATE INDEX idx_recurrences_loan ON recurrences (loan_id)
 index|idx_recurrences_next_date_id|recurrences|CREATE INDEX idx_recurrences_next_date_id ON recurrences (next_date, id)
 index|idx_rules_enabled_priority_name|rules|CREATE INDEX idx_rules_enabled_priority_name
     ON rules (enabled, priority, name)
@@ -225,7 +226,8 @@ table|loans|loans|CREATE TABLE loans (
     debit_account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE RESTRICT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-, name TEXT NOT NULL DEFAULT '', liability_account_id INTEGER REFERENCES accounts (id) ON DELETE RESTRICT) STRICT
+, name TEXT NOT NULL DEFAULT '', liability_account_id INTEGER REFERENCES accounts (id) ON DELETE RESTRICT, installment_fee_minor INTEGER NOT NULL DEFAULT 0
+    CHECK (installment_fee_minor >= 0)) STRICT
 table|op_log|op_log|CREATE TABLE op_log (
     id INTEGER PRIMARY KEY,
     kind TEXT NOT NULL,
@@ -275,7 +277,7 @@ table|recurrences|recurrences|CREATE TABLE "recurrences" (
     next_date TEXT CHECK (next_date IS NULL OR length(next_date) = 10),
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-) STRICT
+, loan_id INTEGER REFERENCES loans (id) ON DELETE CASCADE) STRICT
 table|rules|rules|CREATE TABLE rules (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
