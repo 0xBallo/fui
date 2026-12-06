@@ -20,6 +20,7 @@ const (
 	OpKindTransfer = "transfer"
 	OpKindSplit    = "split"
 
+	OpKindTxLink       = "tx.link"
 	OpKindCategorize   = "tx.categorize"
 	OpKindTag          = "tx.tag"
 	OpKindUntag        = "tx.untag"
