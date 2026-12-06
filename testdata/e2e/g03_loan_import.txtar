@@ -1,5 +1,5 @@
 # G03: loans in fui/1 streams: import creates the loan, versions renegotiations, matches booked
-# debits against generated installments, and survives an export/import round trip.
+# debits against projected installments, and survives an export/import round trip.
 exec fui init --preset custom --modules core,loans,recurring --currency EUR
 
 # (a) the loan is created from the schedule metadata; re-importing is a no-op.
@@ -20,8 +20,10 @@ stdout '"interest":2500'
 exec fui loan schedule Mutuo --at 2026-01-15 --json
 cmp stdout v1-before.json
 
-# (c) a generated pending installment is confirmed by the booked debit, without duplicates.
-exec fui loan run --until 2026-02-15
+# (c) the installment the loan projection holds is confirmed by the booked debit, without duplicates.
+exec fui recurring list --json
+stdout '"description":"Mutuo installment"'
+exec fui recurring run --until 2026-02-15 --yes
 exec fui import debit.fui.jsonl --yes --json
 exec fui tx list --json --account Checking
 stdout '"amount":-103500'
@@ -30,7 +32,7 @@ exec fui tx list --json
 stdout '"kind":"interest"'
 stdout '"kind":"transfer"'
 cp stdout txs-c.json
-exec fui loan run --until 2026-02-15
+exec fui recurring run --until 2026-02-15 --yes
 exec fui tx list --json
 cmp stdout txs-c.json
 

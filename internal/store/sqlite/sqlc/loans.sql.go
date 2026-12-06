@@ -68,7 +68,7 @@ func (q *Queries) GetInstallmentTransaction(ctx context.Context, arg GetInstallm
 }
 
 const getLoan = `-- name: GetLoan :one
-SELECT id, kind, principal_minor, currency, disbursed_on, term_months, rate_type, debit_account_id, created_at, updated_at, name, liability_account_id
+SELECT id, kind, principal_minor, currency, disbursed_on, term_months, rate_type, debit_account_id, created_at, updated_at, name, liability_account_id, installment_fee_minor
 FROM loans
 WHERE id = ?1
 `
@@ -89,6 +89,7 @@ func (q *Queries) GetLoan(ctx context.Context, id int64) (Loan, error) {
 		&i.UpdatedAt,
 		&i.Name,
 		&i.LiabilityAccountID,
+		&i.InstallmentFeeMinor,
 	)
 	return i, err
 }
@@ -132,7 +133,8 @@ INSERT INTO loans (
     disbursed_on,
     term_months,
     rate_type,
-    debit_account_id
+    debit_account_id,
+    installment_fee_minor
 )
 VALUES (
     ?1,
@@ -143,21 +145,23 @@ VALUES (
     ?6,
     ?7,
     ?8,
-    ?9
+    ?9,
+    ?10
 )
-RETURNING id, kind, principal_minor, currency, disbursed_on, term_months, rate_type, debit_account_id, created_at, updated_at, name, liability_account_id
+RETURNING id, kind, principal_minor, currency, disbursed_on, term_months, rate_type, debit_account_id, created_at, updated_at, name, liability_account_id, installment_fee_minor
 `
 
 type InsertLoanParams struct {
-	Name               string
-	LiabilityAccountID sql.NullInt64
-	Kind               string
-	PrincipalMinor     int64
-	Currency           string
-	DisbursedOn        string
-	TermMonths         int64
-	RateType           string
-	DebitAccountID     int64
+	Name                string
+	LiabilityAccountID  sql.NullInt64
+	Kind                string
+	PrincipalMinor      int64
+	Currency            string
+	DisbursedOn         string
+	TermMonths          int64
+	RateType            string
+	DebitAccountID      int64
+	InstallmentFeeMinor int64
 }
 
 func (q *Queries) InsertLoan(ctx context.Context, arg InsertLoanParams) (Loan, error) {
@@ -171,6 +175,7 @@ func (q *Queries) InsertLoan(ctx context.Context, arg InsertLoanParams) (Loan, e
 		arg.TermMonths,
 		arg.RateType,
 		arg.DebitAccountID,
+		arg.InstallmentFeeMinor,
 	)
 	var i Loan
 	err := row.Scan(
@@ -186,6 +191,7 @@ func (q *Queries) InsertLoan(ctx context.Context, arg InsertLoanParams) (Loan, e
 		&i.UpdatedAt,
 		&i.Name,
 		&i.LiabilityAccountID,
+		&i.InstallmentFeeMinor,
 	)
 	return i, err
 }
@@ -458,7 +464,7 @@ func (q *Queries) ListLoanInstallmentsBySchedule(ctx context.Context, scheduleID
 }
 
 const listLoans = `-- name: ListLoans :many
-SELECT id, kind, principal_minor, currency, disbursed_on, term_months, rate_type, debit_account_id, created_at, updated_at, name, liability_account_id
+SELECT id, kind, principal_minor, currency, disbursed_on, term_months, rate_type, debit_account_id, created_at, updated_at, name, liability_account_id, installment_fee_minor
 FROM loans
 ORDER BY id
 `
@@ -485,6 +491,7 @@ func (q *Queries) ListLoans(ctx context.Context) ([]Loan, error) {
 			&i.UpdatedAt,
 			&i.Name,
 			&i.LiabilityAccountID,
+			&i.InstallmentFeeMinor,
 		); err != nil {
 			return nil, err
 		}
@@ -539,21 +546,23 @@ SET
     term_months = ?7,
     rate_type = ?8,
     debit_account_id = ?9,
+    installment_fee_minor = ?10,
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-WHERE id = ?10
+WHERE id = ?11
 `
 
 type UpdateLoanParams struct {
-	Name               string
-	LiabilityAccountID sql.NullInt64
-	Kind               string
-	PrincipalMinor     int64
-	Currency           string
-	DisbursedOn        string
-	TermMonths         int64
-	RateType           string
-	DebitAccountID     int64
-	ID                 int64
+	Name                string
+	LiabilityAccountID  sql.NullInt64
+	Kind                string
+	PrincipalMinor      int64
+	Currency            string
+	DisbursedOn         string
+	TermMonths          int64
+	RateType            string
+	DebitAccountID      int64
+	InstallmentFeeMinor int64
+	ID                  int64
 }
 
 func (q *Queries) UpdateLoan(ctx context.Context, arg UpdateLoanParams) (int64, error) {
@@ -567,6 +576,7 @@ func (q *Queries) UpdateLoan(ctx context.Context, arg UpdateLoanParams) (int64, 
 		arg.TermMonths,
 		arg.RateType,
 		arg.DebitAccountID,
+		arg.InstallmentFeeMinor,
 		arg.ID,
 	)
 	if err != nil {

@@ -27,7 +27,7 @@ func TestEventKeepsCadenceAndReplacesPending(t *testing.T) {
 	req.TermMonths = 24
 	req.Name = "V"
 	e.add(t, req)
-	e.generate(t, "2026-01-15")
+	e.generate(t, "2026-06-30")
 	before := len(e.pending(t))
 	if before == 0 {
 		t.Fatal("no pending installments before the event")
@@ -51,7 +51,7 @@ func TestEventKeepsCadenceAndReplacesPending(t *testing.T) {
 		t.Errorf("last due = %s, want 2027-03-31", last)
 	}
 
-	e.generate(t, "2026-01-15")
+	e.generate(t, "2026-06-30")
 	seen := map[domain.Date]int{}
 	for _, tx := range e.pending(t) {
 		seen[tx.Date]++

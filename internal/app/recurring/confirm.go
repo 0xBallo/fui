@@ -34,6 +34,17 @@ func (s *Service) PlanConfirm(ctx context.Context, enabled module.Set, txID doma
 				Details: map[string]any{"field": "recurrence_id"},
 			}
 		}
+		rec, err := r.Recurrences().Get(ctx, app.RecurrenceID(tx.RecurrenceID))
+		if err != nil {
+			return fmt.Errorf("get recurrence %d: %w", tx.RecurrenceID, err)
+		}
+		if rec.LoanID != 0 {
+			return &domain.Error{
+				Code:    domain.CodeInvalidValue,
+				Message: "transaction is a loan installment: confirm it with fui loan confirm, which splits it",
+				Details: map[string]any{"field": "recurrence_id"},
+			}
+		}
 		if tx.Status != domain.StatusPending {
 			return &domain.Error{
 				Code: domain.CodeInvalidValue, Message: "transaction is not pending",

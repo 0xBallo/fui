@@ -89,7 +89,7 @@ stdout '^2025-02-01,'
 exec fui loan show Mutuo --csv
 stdout 'FIELD,VALUE'
 stdout 'principal,100000.00'
-exec fui loan run --until 2025-03-31 --csv
+exec fui recurring run --until 2026-03-31 --yes --csv
 stdout 'CREATED'
 exec fui asset add Casa --kind property --value 100000 --purchase-date 2026-01-01
 exec fui asset value Casa 110000 --date 2026-06-01

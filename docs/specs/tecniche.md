@@ -160,11 +160,11 @@ Lo schema usa tabelle `STRICT`, chiavi esterne attive, importi come `INTEGER` in
 | `categories`, `tags`, `transaction_tags` | Classificazione | `ON DELETE RESTRICT` sulle categorie usate |
 | `payees`, `payee_aliases` | Beneficiari normalizzati e alias per gli import | Alias unico per beneficiario |
 | `budgets`, `budget_amounts`, `budget_moves` | Tetti e buste, variazioni mensili, assegnazioni e spostamenti; `budgets.period` (`month` o `year`, migrazione 0017) con le variazioni annuali sul gennaio dell'anno | Una categoria coperta da un solo budget per periodo |
-| `recurrences` | Modelli di transazione periodica | Regola serializzata in colonne esplicite, non JSON |
+| `recurrences` | Modelli di transazione periodica | Regola serializzata in colonne esplicite, non JSON; `loan_id` nullable verso `loans` (`ON DELETE CASCADE`) per la ricorrenza che proietta le rate di un finanziamento (migrazione 0022) |
 | `rules` | Regole di categorizzazione | Condizioni e azioni in JSON validato, `priority` per l'ordine |
 | `fx_rates` | Tassi manuali per valuta e data | `UNIQUE(currency, date)` |
 | `securities`, `security_prices`, `security_ops` | Titoli e cripto con scala della quantità e dei prezzi (`price_scale`, almeno 8 cifre per le cripto, immutabile, migrazione 0019), prezzi manuali, operazioni (v0.3, moduli investments e crypto) | `security_ops.cash_tx_id` collega il movimento di liquidità; `security_ops.import_batch_id` (migrazione 0016) permette di annullare un import |
-| `loans`, `loan_schedules`, `loan_installments`, `loan_events` | Finanziamenti con piani versionati (v0.2) | `UNIQUE(loan_id, valid_from)` sui piani |
+| `loans`, `loan_schedules`, `loan_installments`, `loan_events` | Finanziamenti con piani versionati (v0.2) | `UNIQUE(loan_id, valid_from)` sui piani; `loans.installment_fee_minor` è la spesa di incasso aggiunta a ogni rata calcolata (migrazione 0022) |
 | `connector_ref_pending` | Associazioni connettore → nome del conto portate da `reset --keep-settings` (migrazione 0020) | `UNIQUE(connector, ref)` |
 | `reconcile_ticks` | Transazioni spuntate durante una riconciliazione in corso (migrazione 0018) | Chiave `(account_id, transaction_id)`, `ON DELETE CASCADE` |
 | `op_log` | Giornale dell'annullamento (migrazione 0015) | Vedi «Giornale di annullamento» |

@@ -9,15 +9,16 @@ import (
 	"github.com/0xballo/fui/internal/cli/render"
 )
 
-// newLoanAddCmd creates a loan or mortgage: its liability account, and either a computed French
-// amortization schedule or one read from an imported fui/1 JSONL file of installment records.
+// newLoanAddCmd creates a loan or mortgage: its liability account, either a computed French
+// amortization schedule or one read from an imported fui/1 JSONL file of installment records, and
+// the recurrence that projects the installments due from today on.
 func newLoanAddCmd(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add NAME",
 		Short: "Add a loan or mortgage",
 		Args:  exactArgs(1),
 		Example: "  fui loan add Mutuo --kind mortgage --principal 200000 --term-months 240 \\\n" +
-			"    --rate-type fixed --rate 3,15 --debit Checking\n" +
+			"    --rate-type fixed --rate 3,15 --debit Checking --fee 4,00\n" +
 			"  fui loan add Mutuo --kind mortgage --term-months 240 --rate-type fixed --rate 3,15 \\\n" +
 			"    --debit Checking --principal 200000 --import schedule.fui.jsonl",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -32,6 +33,7 @@ func newLoanAddCmd(deps *Deps) *cobra.Command {
 	cmd.Flags().String("rate", "", "annual nominal rate as a percentage, e.g. 3,15 (required)")
 	cmd.Flags().String("debit", "", "account the installments are debited from (required)")
 	cmd.Flags().String("installment", "", "bank-stated installment amount, overrides the computed one")
+	cmd.Flags().String("fee", "", "collection fee added to every computed installment, e.g. 4,00 (repays neither principal nor interest)")
 	cmd.Flags().Bool("computed", false, "compute a French amortization schedule (default)")
 	cmd.Flags().String("import", "", "fui/1 JSONL file of installment records to use as the schedule, instead of computing one")
 	return cmd
@@ -85,9 +87,10 @@ func loanAddRequest(cmd *cobra.Command, deps *Deps, name string) (lending.AddReq
 	rate, _ := cmd.Flags().GetString("rate")
 	debit, _ := cmd.Flags().GetString("debit")
 	installment, _ := cmd.Flags().GetString("installment")
+	fee, _ := cmd.Flags().GetString("fee")
 	req := lending.AddRequest{
 		Name: name, Kind: kind, Principal: principal, Disbursed: disbursed, TermMonths: termMonths,
-		RateType: rateType, Rate: rate, Debit: debit, Installment: installment,
+		RateType: rateType, Rate: rate, Debit: debit, Installment: installment, Fee: fee,
 	}
 	if importFile == "" {
 		return req, nil

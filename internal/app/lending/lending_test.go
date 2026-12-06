@@ -10,6 +10,7 @@ import (
 
 	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/app/lending"
+	"github.com/0xballo/fui/internal/app/recurring"
 	"github.com/0xballo/fui/internal/clock"
 	"github.com/0xballo/fui/internal/domain"
 	"github.com/0xballo/fui/internal/module"
@@ -114,15 +115,22 @@ func (e env) netWorth(t tb, at domain.Date) int64 {
 	return sum
 }
 
+// generate creates the pending installments the loan projections hold through until, the way
+// the startup catch-up does, and returns how many it created.
 func (e env) generate(t tb, until string) int {
 	t.Helper()
-	p, err := e.svc.PlanInstallments(context.Background(), e.on, "", until)
-	if err != nil {
-		t.Fatalf("PlanInstallments: %v", err)
+	ctx := context.Background()
+	if _, err := e.svc.CatchUp(ctx, e.on, date("2026-01-15")); err != nil {
+		t.Fatalf("CatchUp: %v", err)
 	}
-	n, err := e.svc.ApplyInstallments(context.Background(), p)
+	rec := recurring.New(e.store, clock.NewFixed(date("2026-01-15").In(time.UTC)), e.backup, recurring.Config{})
+	p, err := rec.PlanRun(ctx, e.on, recurring.RunRequest{Until: until})
 	if err != nil {
-		t.Fatalf("ApplyInstallments: %v", err)
+		t.Fatalf("PlanRun: %v", err)
+	}
+	n, err := rec.ApplyRun(ctx, p)
+	if err != nil {
+		t.Fatalf("ApplyRun: %v", err)
 	}
 	return n
 }
@@ -146,12 +154,12 @@ func TestModuleGate(t *testing.T) {
 	ctx := context.Background()
 	off := must(module.Validate([]module.ID{module.Core}))
 	calls := map[string]func() error{
-		"add":          func() error { _, err := e.svc.PlanAdd(ctx, off, addReq()); return err },
-		"list":         func() error { _, err := e.svc.List(ctx, off); return err },
-		"show":         func() error { _, err := e.svc.Show(ctx, off, "x", ""); return err },
-		"event":        func() error { _, err := e.svc.PlanEvent(ctx, off, lending.EventRequest{}); return err },
-		"installments": func() error { _, err := e.svc.PlanInstallments(ctx, off, "", ""); return err },
-		"confirm":      func() error { _, err := e.svc.PlanConfirm(ctx, off, 1); return err },
+		"add":     func() error { _, err := e.svc.PlanAdd(ctx, off, addReq()); return err },
+		"list":    func() error { _, err := e.svc.List(ctx, off); return err },
+		"show":    func() error { _, err := e.svc.Show(ctx, off, "x", ""); return err },
+		"event":   func() error { _, err := e.svc.PlanEvent(ctx, off, lending.EventRequest{}); return err },
+		"link":    func() error { _, err := e.svc.PlanLink(ctx, off, lending.LinkRequest{}); return err },
+		"confirm": func() error { _, err := e.svc.PlanConfirm(ctx, off, 1); return err },
 	}
 	for name, call := range calls {
 		if err := call(); !errors.Is(err, app.ErrModuleDisabled) {
@@ -465,15 +473,8 @@ func TestInterestOnlyAndUnderpaidInstallments(t *testing.T) {
 		{Due: date("2026-03-01"), Principal: money(20_000), Interest: money(250), Remaining: money(0)},
 	}
 	e.add(t, req)
-	if _, err := e.svc.PlanInstallments(ctx, e.on, "nope", ""); err == nil {
-		t.Fatal("unknown loan ref accepted")
-	}
-	p, err := e.svc.PlanInstallments(ctx, e.on, "Mort", "2026-03-01")
-	if err != nil || len(p.Pending) != 2 {
-		t.Fatalf("plan = %+v, %v", p.Pending, err)
-	}
-	if _, err := e.svc.ApplyInstallments(ctx, p); err != nil {
-		t.Fatal(err)
+	if n := e.generate(t, "2026-03-01"); n != 2 {
+		t.Fatalf("generated %d pending installments, want 2", n)
 	}
 	first, second := e.pending(t)[0], e.pending(t)[1]
 	e.confirm(t, first) // no principal: the transaction itself becomes the interest expense
@@ -507,29 +508,52 @@ func TestShowBeforeDisbursement(t *testing.T) {
 	}
 }
 
-func TestApplyInstallmentsEmpty(t *testing.T) {
-	e := newEnv(t)
-	if n, err := e.svc.ApplyInstallments(context.Background(), lending.InstallmentsPlan{}); n != 0 || err != nil {
-		t.Errorf("= %d, %v", n, err)
-	}
-	if _, err := e.svc.PlanInstallments(context.Background(), e.on, "", "zzz"); err == nil {
-		t.Error("bad until accepted")
-	}
-}
-
 func TestCatchUp(t *testing.T) {
 	e := newEnv(t)
 	e.add(t, addReq())
 	ctx := context.Background()
+	// Drop the projection loan add created, as in an archive from before projections.
+	err := e.store.WithTx(ctx, func(r app.Repos) error {
+		recs, err := r.Recurrences().List(ctx)
+		if err != nil || len(recs) != 1 {
+			t.Fatalf("recurrences after add = %+v, %v", recs, err)
+		}
+		return r.Recurrences().Delete(ctx, recs[0].ID)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	today := date("2026-04-01")
 	off := must(module.Validate([]module.ID{module.Core}))
-	if n, err := e.svc.CatchUp(ctx, off, today); n != 0 || err != nil {
-		t.Fatalf("module off = %d, %v, want 0", n, err)
+	if n, err := e.svc.CatchUp(ctx, off, today); n != 0 || err != nil || len(e.projections(t)) != 0 {
+		t.Fatalf("module off = %d, %v, %d projections; want none", n, err, len(e.projections(t)))
 	}
-	if n, err := e.svc.CatchUp(ctx, e.on, today); n != 3 || err != nil {
-		t.Fatalf("first CatchUp = %d, %v, want 3", n, err)
+	for range 2 {
+		if n, err := e.svc.CatchUp(ctx, e.on, today); n != 0 || err != nil {
+			t.Fatalf("CatchUp = %d, %v", n, err)
+		}
 	}
-	if n, err := e.svc.CatchUp(ctx, e.on, today); n != 0 || err != nil {
-		t.Fatalf("second CatchUp = %d, %v, want 0", n, err)
+	recs := e.projections(t)
+	if len(recs) != 1 || recs[0].Start != today || recs[0].End != date("2027-01-01") {
+		t.Fatalf("projections = %+v, want one from %s to 2027-01-01", recs, today)
 	}
+}
+
+// projections returns every recurrence that projects a loan.
+func (e env) projections(t tb) []app.Recurrence {
+	t.Helper()
+	var out []app.Recurrence
+	err := e.store.Read(context.Background(), func(r app.Repos) error {
+		recs, err := r.Recurrences().List(context.Background())
+		for _, rec := range recs {
+			if rec.LoanID != 0 {
+				out = append(out, rec)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

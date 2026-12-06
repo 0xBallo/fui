@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/0xballo/fui/internal/app"
 	"github.com/0xballo/fui/internal/domain"
 	"github.com/0xballo/fui/internal/module"
 )
@@ -45,8 +46,8 @@ func (b *builder) matchRecurrences(ctx context.Context) error {
 }
 
 // pendingCandidates returns the pending transactions of accountID that a recurrence (when
-// recurring is set) or a loan installment (when loans is set) created, and records the
-// installment ones in installments.
+// recurring is set) or a loan installment or projection (when loans is set) created, and records
+// the installment ones in installments.
 func (b *builder) pendingCandidates(ctx context.Context, accountID domain.AccountID, recurring, loans bool, installments map[domain.TransactionID]bool) ([]domain.Transaction, error) {
 	f, err := domain.NewTxFilter(domain.TxFilterSpec{AccountIDs: []domain.AccountID{accountID}, Statuses: []domain.TxStatus{domain.StatusPending}})
 	if err != nil {
@@ -57,6 +58,7 @@ func (b *builder) pendingCandidates(ctx context.Context, accountID domain.Accoun
 		return nil, fmt.Errorf("list pending transactions: %w", err)
 	}
 	out := make([]domain.Transaction, 0, len(all))
+	loanOf := map[domain.RecurrenceID]domain.LoanID{}
 	for _, t := range all {
 		if loans {
 			_, err := b.r.Loans().InstallmentOfTransaction(ctx, t.ID)
@@ -69,7 +71,24 @@ func (b *builder) pendingCandidates(ctx context.Context, accountID domain.Accoun
 				return nil, fmt.Errorf("installment of transaction %d: %w", t.ID, err)
 			}
 		}
-		if recurring && t.RecurrenceID != 0 {
+		if t.RecurrenceID == 0 {
+			continue
+		}
+		loanID, ok := loanOf[t.RecurrenceID]
+		if !ok {
+			rec, err := b.r.Recurrences().Get(ctx, app.RecurrenceID(t.RecurrenceID))
+			if err != nil && !errors.Is(err, domain.ErrNotFound) {
+				return nil, fmt.Errorf("recurrence %d: %w", t.RecurrenceID, err)
+			}
+			loanID = rec.LoanID
+			loanOf[t.RecurrenceID] = loanID
+		}
+		switch {
+		case loanID != 0 && loans:
+			// A loan projection's occurrence: confirming it splits the installment.
+			installments[t.ID] = true
+			out = append(out, t)
+		case loanID == 0 && recurring:
 			out = append(out, t)
 		}
 	}

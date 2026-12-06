@@ -8,7 +8,8 @@ INSERT INTO loans (
     disbursed_on,
     term_months,
     rate_type,
-    debit_account_id
+    debit_account_id,
+    installment_fee_minor
 )
 VALUES (
     @name,
@@ -19,7 +20,8 @@ VALUES (
     @disbursed_on,
     @term_months,
     @rate_type,
-    @debit_account_id
+    @debit_account_id,
+    @installment_fee_minor
 )
 RETURNING *;
 
@@ -35,6 +37,7 @@ SET
     term_months = @term_months,
     rate_type = @rate_type,
     debit_account_id = @debit_account_id,
+    installment_fee_minor = @installment_fee_minor,
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 WHERE id = @id;
 

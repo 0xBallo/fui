@@ -116,8 +116,9 @@ func SkipsCatchup(args []string) bool {
 	return catchUpSkipVerbs[firstVerb(args)]
 }
 
-// catchUp creates the pending transactions of recurrences and loan installments due through today
-// before the command or the TUI starts. A failure is logged and never aborts the command. A bare
+// catchUp projects the installments of loans that have no projection yet, then creates the
+// pending transactions of recurrences (loan projections included) due through today before the
+// command or the TUI starts. A failure is logged and never aborts the command. A bare
 // invocation starts the TUI through the same wireStore path, so it is covered too.
 func catchUp(ctx context.Context, logger *slog.Logger, cfg *config.Config, clk app.Clock, deps *cli.Deps, args []string) {
 	if SkipsCatchup(args) {
@@ -133,7 +134,7 @@ func catchUp(ctx context.Context, logger *slog.Logger, cfg *config.Config, clk a
 		logger.Warn("startup catch-up skipped", "err", err)
 		return
 	}
-	n, err := app.Catchup(ctx, modules, today, deps.Recurring, deps.Loans)
+	n, err := app.Catchup(ctx, modules, today, deps.Loans, deps.Recurring)
 	if err != nil {
 		logger.Warn("startup catch-up failed", "err", err)
 		return

@@ -100,7 +100,7 @@ func WriteRecurrence(w io.Writer, f Format, loc domain.Locale, r app.Recurrence,
 	return WriteRecurrenceList(w, f, loc, []app.Recurrence{r}, lookup)
 }
 
-// RunResultDTO is the --json shape of the count `recurring run` or `loan run` created.
+// RunResultDTO is the --json shape of the count `recurring run` created.
 type RunResultDTO struct {
 	Created int `json:"created"`
 }

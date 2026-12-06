@@ -59,7 +59,7 @@ modules.
 | `fui budget copy --from YYYY-MM --to YYYY-MM` | Copy a month's budgets into another month (yearly ones are not copied) |
 | `fui recurring add / list / edit / rm / run / skip / confirm` | Recurring transactions; `edit` and `rm` take the recurrence ID (module `recurring`) |
 | `fui forecast [--horizon Nd\|Nw\|Nm] [--granularity G] [--min-balance AMOUNT]` | Cash-flow forecast, e.g. `--horizon 12m` (module `recurring`) |
-| `fui loan add / show / schedule / event / run / confirm` | Loans and mortgages (module `loans`) |
+| `fui loan add / show / schedule / event / link / confirm` | Loans and mortgages (module `loans`); `add --fee` sets a per-installment collection fee, `link TX... --loan L` books existing payments as installments (`--prepayment --mode M` for a partial prepayment) |
 | `fui report KIND [--group-by G] [--granularity G] [--period P]` | Analytics; filters: `--account`, `--category`, `--payee`, `--tag`, `--kind`, `--status`, `--min`, `--max`, `--income`, `--expense`, `--uncategorized` |
 | `fui report save NAME KIND [flags]` / `fui report list / run / rm` | Saved reports; `report save NAME compare --a P --b P` saves a comparison |
 | `fui import FILE --connector ofx\|camt` | Import an OFX/QFX or ISO 20022 camt.053 statement (built-in connectors) |
@@ -119,9 +119,10 @@ a no-op: fui recognizes it by content and skips already-imported rows. Read the 
 transfer proposals (rerun with `--accept-transfers` only if the user agrees) and for records that
 belong to disabled modules (`--enable-modules` turns them on, again only on request). For an
 unknown CSV layout, `fui import detect FILE` suggests a profile first. A wrong import can be
-reverted with `fui import undo BATCH`. Recurrences and loan installments that fell due are
-registered as pending automatically at startup; review them with `fui recurring list` and
-`fui recurring confirm` (or `fui loan confirm`).
+reverted with `fui import undo BATCH`. Recurrences that fell due, including the one each loan owns
+to project its installments, are registered as pending automatically at startup; review them with
+`fui recurring list` and `fui recurring confirm` (`fui loan confirm` for a loan installment, which
+splits it into principal, interest and fees).
 
 **Reviewing uncategorized transactions** — `fui tx list --uncategorized --json` to list
 them ("Uncategorized" is a report pseudo-category, not a name `--category` accepts), then `fui tx edit ID --category NAME` (with `--dry-run` first for a bulk-looking change)

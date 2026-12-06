@@ -97,6 +97,62 @@ func TestRecurrencePendingOfAndDue(t *testing.T) {
 	}
 }
 
+func TestRecurrenceLoanProjectionRoundTrip(t *testing.T) {
+	store, _ := newTestStore(t)
+	ctx := context.Background()
+	eur := mustCurrency(t, "EUR")
+	err := store.WithTx(ctx, func(r app.Repos) error {
+		debit, err := r.Accounts().Insert(ctx, domain.Account{
+			Name: "Debit", Kind: domain.AccountChecking, Currency: eur, OpeningBalance: mustMoney(t, 0, eur), OpenedOn: mustDate(t, "2026-01-01"),
+		})
+		if err != nil {
+			return err
+		}
+		liab, err := r.Accounts().Insert(ctx, domain.Account{
+			Name: "Mutuo", Kind: domain.AccountLoan, Currency: eur, OpeningBalance: mustMoney(t, -1000, eur), OpenedOn: mustDate(t, "2026-01-01"),
+		})
+		if err != nil {
+			return err
+		}
+		loan, err := r.Loans().Insert(ctx, domain.Loan{
+			Name: "Mutuo", LiabilityAccountID: liab.ID, Kind: domain.LoanKindMortgage, Principal: mustMoney(t, 1000, eur),
+			DisbursedOn: mustDate(t, "2026-01-01"), TermMonths: 12, RateType: domain.RateTypeFixed, DebitAccount: debit.ID,
+			InstallmentFee: mustMoney(t, 400, eur),
+		})
+		if err != nil {
+			return err
+		}
+		if got, err := r.Loans().Get(ctx, loan.ID); err != nil || got.InstallmentFee.Minor() != 400 {
+			t.Errorf("loan fee = %v, %v; want 400", got.InstallmentFee, err)
+		}
+		rule, err := domain.NewRecurrenceRule(1, domain.RecurrenceMonths, 1)
+		if err != nil {
+			return err
+		}
+		rec, err := r.Recurrences().Insert(ctx, app.Recurrence{
+			AccountID: debit.ID, Amount: mustMoney(t, -100, eur), Rule: rule,
+			Start: mustDate(t, "2026-02-01"), NextDate: mustDate(t, "2026-02-01"), LoanID: loan.ID,
+		})
+		if err != nil {
+			return err
+		}
+		if got, err := r.Recurrences().Get(ctx, rec.ID); err != nil || got.LoanID != loan.ID {
+			t.Errorf("recurrence loan = %d, %v; want %d", got.LoanID, err, loan.ID)
+		}
+		// Deleting the loan deletes its projection.
+		if err := r.Loans().Delete(ctx, loan.ID); err != nil {
+			return err
+		}
+		if _, err := r.Recurrences().Get(ctx, rec.ID); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("projection after loan delete: err = %v, want not found", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRecurrenceCRUDAndValidation(t *testing.T) {
 	s, _ := newTestStore(t)
 	seedSearchRefs(t, s)

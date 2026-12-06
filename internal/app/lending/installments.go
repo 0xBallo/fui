@@ -2,7 +2,6 @@ package lending
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -11,181 +10,18 @@ import (
 	"github.com/0xballo/fui/internal/module"
 )
 
-// InterestCategory is the dedicated expense category of interest and fees.
+// InterestCategory is the dedicated expense category of installment interest.
 const InterestCategory = "Loan interest"
+
+// FeeCategory is the dedicated expense category of installment collection fees, which repay
+// neither principal nor interest.
+const FeeCategory = "Loan fees"
 
 // installmentDescription is the description of the pending transaction of a loan installment.
 func installmentDescription(name string) string { return name + " installment" }
 
-// PlannedInstallment is one pending transaction to create for an installment.
-type PlannedInstallment struct {
-	Tx           domain.Transaction
-	LoanID       domain.LoanID
-	ScheduleFrom domain.Date // ValidFrom of the schedule version the installment belongs to
-	Due          domain.Date
-}
-
-// InstallmentsPlan is the plan to create the pending installment transactions.
-type InstallmentsPlan struct {
-	app.Plan
-	Pending []PlannedInstallment
-}
-
-// PlanInstallments plans one pending transaction on the debit account for every installment due
-// through until (today when empty) that has none yet, for loan ref or for every loan when ref
-// is empty. Running it twice creates nothing new.
-func (s *Service) PlanInstallments(ctx context.Context, enabled module.Set, ref, until string) (InstallmentsPlan, error) {
-	if err := require(enabled); err != nil {
-		return InstallmentsPlan{}, err
-	}
-	end, err := s.date(until)
-	if err != nil {
-		return InstallmentsPlan{}, err
-	}
-	var out InstallmentsPlan
-	err = s.store.Read(ctx, func(r app.Repos) error {
-		infos, err := loanInfos(ctx, r)
-		if err != nil {
-			return err
-		}
-		if ref != "" {
-			one, err := pickLoan(infos, ref)
-			if err != nil {
-				return err
-			}
-			infos = []Info{one}
-		}
-		for _, info := range infos {
-			pend, err := s.pendingFor(ctx, r, info, end)
-			if err != nil {
-				return err
-			}
-			out.Pending = append(out.Pending, pend...)
-		}
-		for _, p := range out.Pending {
-			f := map[string]any{
-				"account_id": int64(p.Tx.AccountID), "date": p.Tx.Date.String(), "description": p.Tx.Description,
-			}
-			moneyFields(f, "amount", p.Tx.Amount)
-			out.Changes = append(out.Changes, app.Change{
-				Op: app.OpCreate, Entity: app.EntityTransaction, Fields: f,
-				Summary: fmt.Sprintf("create pending installment %q due %s", p.Tx.Description, p.Due),
-			})
-		}
-		out.Bulk = len(out.Pending) > 1
-		return nil
-	})
-	return out, err
-}
-
-func (s *Service) pendingFor(ctx context.Context, r app.Repos, info Info, end domain.Date) ([]PlannedInstallment, error) {
-	starts, err := versionStarts(ctx, r, info.Loan)
-	if err != nil {
-		return nil, err
-	}
-	desc := installmentDescription(info.Loan.Name)
-	var out []PlannedInstallment
-	for i, from := range starts {
-		sched, err := r.Loans().ScheduleAt(ctx, info.Loan.ID, from)
-		if err != nil {
-			return nil, fmt.Errorf("schedule at %s: %w", from, err)
-		}
-		for _, inst := range sched.Installments {
-			if inst.Due.Before(from) || inst.Due.After(end) ||
-				(i+1 < len(starts) && !inst.Due.Before(starts[i+1])) {
-				continue
-			}
-			if done, err := hasTransaction(ctx, r, info.Loan.ID, starts, inst.Due); err != nil || done {
-				if err != nil {
-					return nil, err
-				}
-				continue
-			}
-			tx, err := pendingTx(info, inst, desc)
-			if err != nil || tx.Amount.IsZero() {
-				if err != nil {
-					return nil, err
-				}
-				continue
-			}
-			out = append(out, PlannedInstallment{Tx: tx, LoanID: info.Loan.ID, ScheduleFrom: sched.ValidFrom, Due: inst.Due})
-		}
-	}
-	return out, nil
-}
-
-// hasTransaction reports whether the installment due on due already has a transaction in any
-// schedule version, so a new version does not create a second payment for a date already covered.
-func hasTransaction(ctx context.Context, r app.Repos, loanID domain.LoanID, starts []domain.Date, due domain.Date) (bool, error) {
-	for _, from := range starts {
-		_, err := r.Loans().TransactionOfInstallment(ctx, loanID, from, due)
-		if err == nil {
-			return true, nil
-		}
-		if !errors.Is(err, domain.ErrNotFound) {
-			return false, fmt.Errorf("transaction of installment %s: %w", due, err)
-		}
-	}
-	return false, nil
-}
-
-// versionStarts returns the ValidFrom dates of the schedule versions of loan, ascending.
-func versionStarts(ctx context.Context, r app.Repos, loan domain.Loan) ([]domain.Date, error) {
-	events, err := r.Loans().ListEvents(ctx, loan.ID)
-	if err != nil {
-		return nil, fmt.Errorf("list events: %w", err)
-	}
-	starts := []domain.Date{loan.DisbursedOn}
-	for _, e := range events {
-		if e.EventDate.After(starts[len(starts)-1]) {
-			starts = append(starts, e.EventDate)
-		}
-	}
-	return starts, nil
-}
-
-// pendingTx builds the pending debit for inst; its Amount is zero when the installment is empty.
-func pendingTx(info Info, inst domain.Installment, desc string) (domain.Transaction, error) {
-	total, err := inst.Total()
-	if err != nil || total.IsZero() {
-		return domain.Transaction{}, err
-	}
-	neg, err := total.Neg()
-	if err != nil {
-		return domain.Transaction{}, err
-	}
-	return domain.NewTransaction(domain.Transaction{
-		AccountID: info.Loan.DebitAccount, Date: inst.Due, DueDate: inst.Due, Amount: neg,
-		Description: desc, Status: domain.StatusPending, Kind: domain.KindPayment,
-	})
-}
-
-// ApplyInstallments creates the pending transactions and links them to their installments,
-// after a backup when the plan is bulk. It returns how many were created.
-func (s *Service) ApplyInstallments(ctx context.Context, p InstallmentsPlan) (int, error) {
-	if len(p.Pending) == 0 {
-		return 0, nil
-	}
-	err := s.write(ctx, p.Bulk, func(r app.Repos) error {
-		for _, pi := range p.Pending {
-			tx, err := r.Transactions().Insert(ctx, pi.Tx)
-			if err != nil {
-				return fmt.Errorf("create pending installment: %w", err)
-			}
-			if err := r.Loans().LinkInstallment(ctx, pi.LoanID, pi.ScheduleFrom, pi.Due, tx.ID); err != nil {
-				return fmt.Errorf("link installment: %w", err)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return 0, err
-	}
-	return len(p.Pending), nil
-}
-
-// ConfirmPlan is the plan to book a pending installment transaction as a principal transfer to
-// the loan's liability account plus, when there is any, an interest and fees expense.
+// ConfirmPlan is the plan to book an installment payment as a principal transfer to the loan's
+// liability account plus, when there is any, an interest expense and a fee expense.
 //
 // When the amount actually debited differs from the schedule, Warnings says so and
 // ProposedRate is the annual rate that would make the scheduled installment match it; the rate
@@ -195,14 +31,20 @@ type ConfirmPlan struct {
 	Loan         Info
 	Principal    domain.Transaction // the original transaction, turned into the transfer out leg
 	In           domain.Transaction // transfer in leg on the liability account; zero when no principal
-	Expense      domain.Transaction // interest and fees; zero when none
-	Category     domain.Category    // ID zero until created on apply
+	Expense      domain.Transaction // interest; zero when none
+	Fee          domain.Transaction // collection fees; zero when none
+	Category     domain.Category    // interest category, ID zero until created on apply
+	FeeCategory  domain.Category    // fee category, ID zero until created on apply
 	Warnings     []string
 	ProposedRate domain.AnnualRate // zero when no proposal
+	Due          domain.Date       // due date of the installment the payment pays
+	// Link is the installment the payment is linked to on apply; nil when it is linked already.
+	Link *app.InstallmentRef
 }
 
-// PlanConfirm splits the pending installment transaction txID into principal, and interest plus
-// fees, following the schedule version in force at its due date.
+// PlanConfirm splits the pending installment transaction txID (one a loan projection created,
+// or one linked to an installment) into principal, interest and fees, following the schedule
+// version in force at its due date.
 func (s *Service) PlanConfirm(ctx context.Context, enabled module.Set, txID domain.TransactionID) (ConfirmPlan, error) {
 	if err := require(enabled); err != nil {
 		return ConfirmPlan{}, err
@@ -222,51 +64,61 @@ func (s *Service) PlanConfirm(ctx context.Context, enabled module.Set, txID doma
 	return out, err
 }
 
-func interestCategory(ctx context.Context, r app.Repos) (domain.Category, error) {
+// expenseCategory returns the category called name, or a new expense category to create.
+func expenseCategory(ctx context.Context, r app.Repos, name string) (domain.Category, error) {
 	cats, err := r.Categories().List(ctx)
 	if err != nil {
 		return domain.Category{}, fmt.Errorf("list categories: %w", err)
 	}
 	for _, c := range cats {
-		if strings.EqualFold(c.Name, InterestCategory) {
+		if strings.EqualFold(c.Name, name) {
 			return c, nil
 		}
 	}
-	return domain.NewCategory(InterestCategory, domain.CategoryExpense)
+	return domain.NewCategory(name, domain.CategoryExpense)
 }
 
-func buildConfirm(info Info, tx domain.Transaction, inst domain.Installment, rate domain.AnnualRate, termLeft int, cat domain.Category) (ConfirmPlan, error) {
+// confirmCategories are the expense categories of the interest and fee legs.
+type confirmCategories struct{ interest, fee domain.Category }
+
+func loadConfirmCategories(ctx context.Context, r app.Repos) (confirmCategories, error) {
+	interest, err := expenseCategory(ctx, r, InterestCategory)
+	if err != nil {
+		return confirmCategories{}, err
+	}
+	fee, err := expenseCategory(ctx, r, FeeCategory)
+	return confirmCategories{interest: interest, fee: fee}, err
+}
+
+// buildConfirm splits the payment tx of s: the scheduled principal (at most what was debited)
+// becomes a transfer to the liability account, the scheduled fees (at most what is left) a fee
+// expense, and the rest the interest, so a payment that differs from the schedule changes the
+// interest only.
+func buildConfirm(info Info, tx domain.Transaction, s scheduled, cats confirmCategories) (ConfirmPlan, error) {
 	cur := tx.Amount.Currency()
 	actual := -tx.Amount.Minor()
-	principal := inst.Principal.Minor()
-	rest := actual - principal // interest + fees
-	p := ConfirmPlan{Loan: info, Category: cat}
-	if rest < 0 {
-		principal, rest = actual, 0
-	}
-	warn, err := mismatch(tx.Amount, inst)
+	principal := min(s.Inst.Principal.Minor(), actual)
+	fees := min(s.Inst.Fees.Minor(), actual-principal)
+	interest := actual - principal - fees
+	p := ConfirmPlan{Loan: info, Category: cats.interest, FeeCategory: cats.fee, Due: s.Inst.Due}
+	warn, err := mismatch(tx.Amount, s.Inst)
 	if err != nil {
 		return ConfirmPlan{}, err
 	}
 	if warn != "" {
 		p.Warnings = append(p.Warnings, warn)
-		p.ProposedRate = proposeRate(info.Loan, inst, rate, termLeft, actual)
+		p.ProposedRate = proposeRate(info.Loan, s.Inst, s.Rate, s.Left, actual)
 	}
 	money := func(minor int64) (domain.Money, error) { return domain.NewMoney(minor, cur) }
 	tx.Status = domain.StatusBooked
-	if rest > 0 {
-		exp := domain.Transaction{
-			AccountID: tx.AccountID, Date: tx.Date, DueDate: tx.DueDate, Status: domain.StatusBooked,
-			Kind: domain.KindInterest, CategoryID: cat.ID, Description: info.Loan.Name + " interest",
-		}
-		m, err := money(-rest)
-		if err != nil {
-			return ConfirmPlan{}, err
-		}
-		exp.Amount = m
-		p.Expense = exp
+	if p.Expense, err = expenseLeg(info, tx, interest, domain.KindInterest, cats.interest); err != nil {
+		return ConfirmPlan{}, err
 	}
-	if principal > 0 {
+	if p.Fee, err = expenseLeg(info, tx, fees, domain.KindFee, cats.fee); err != nil {
+		return ConfirmPlan{}, err
+	}
+	switch {
+	case principal > 0:
 		out, err := money(-principal)
 		if err != nil {
 			return ConfirmPlan{}, err
@@ -275,19 +127,40 @@ func buildConfirm(info Info, tx domain.Transaction, inst domain.Installment, rat
 		if err != nil {
 			return ConfirmPlan{}, err
 		}
-		tx.Amount, tx.Kind = out, domain.KindTransfer
+		tx.Amount, tx.Kind, tx.CategoryID = out, domain.KindTransfer, 0
 		p.In = domain.Transaction{
 			AccountID: info.Account.ID, Date: tx.Date, Amount: in, Status: domain.StatusBooked,
 			Kind: domain.KindTransfer, Description: info.Loan.Name + " principal",
 		}
-	} else {
+	case interest > 0:
 		// No principal: the original transaction itself is the interest expense.
-		tx.Amount, tx.Kind, tx.CategoryID = p.Expense.Amount, domain.KindInterest, cat.ID
+		tx.Amount, tx.Kind, tx.CategoryID = p.Expense.Amount, domain.KindInterest, cats.interest.ID
 		p.Expense = domain.Transaction{}
+	default:
+		// Fees only: the original transaction itself is the fee expense.
+		tx.Amount, tx.Kind, tx.CategoryID = p.Fee.Amount, domain.KindFee, cats.fee.ID
+		p.Fee = domain.Transaction{}
 	}
 	p.Principal = tx
 	p.Changes = confirmChanges(p)
 	return p, nil
+}
+
+// expenseLeg is the expense of minor (positive) that payment tx books in cat, or the zero
+// transaction when minor is zero.
+func expenseLeg(info Info, tx domain.Transaction, minor int64, kind domain.TxKind, cat domain.Category) (domain.Transaction, error) {
+	if minor <= 0 {
+		return domain.Transaction{}, nil
+	}
+	m, err := domain.NewMoney(-minor, tx.Amount.Currency())
+	desc := info.Loan.Name + " interest"
+	if kind == domain.KindFee {
+		desc = info.Loan.Name + " fees"
+	}
+	return domain.Transaction{
+		AccountID: tx.AccountID, Date: tx.Date, DueDate: tx.DueDate, Status: domain.StatusBooked,
+		Kind: kind, CategoryID: cat.ID, Description: desc, Amount: m,
+	}, err
 }
 
 // confirmChanges lists what applying p does, for rendering.
@@ -295,7 +168,7 @@ func confirmChanges(p ConfirmPlan) []app.Change {
 	cur := p.Principal.Amount.Currency().Code()
 	ch := []app.Change{{
 		Op: app.OpUpdate, Entity: app.EntityTransaction,
-		Summary: fmt.Sprintf("confirm installment %d of loan %q", p.Principal.ID, p.Loan.Loan.Name),
+		Summary: fmt.Sprintf("confirm installment %d of loan %q due %s", p.Principal.ID, p.Loan.Loan.Name, p.Due),
 		Fields:  map[string]any{"id": int64(p.Principal.ID), "status": string(domain.StatusBooked)},
 	}}
 	if !p.In.Amount.Currency().IsZero() {
@@ -308,8 +181,15 @@ func confirmChanges(p ConfirmPlan) []app.Change {
 	if !p.Expense.Amount.Currency().IsZero() {
 		ch = append(ch, app.Change{
 			Op: app.OpCreate, Entity: app.EntityTransaction,
-			Summary: fmt.Sprintf("book interest and fees %s in %q", p.Expense.Amount, p.Category.Name),
+			Summary: fmt.Sprintf("book interest %s in %q", p.Expense.Amount, p.Category.Name),
 			Fields:  map[string]any{"amount": p.Expense.Amount.Minor(), "amount_currency": cur},
+		})
+	}
+	if !p.Fee.Amount.Currency().IsZero() {
+		ch = append(ch, app.Change{
+			Op: app.OpCreate, Entity: app.EntityTransaction,
+			Summary: fmt.Sprintf("book fees %s in %q", p.Fee.Amount, p.FeeCategory.Name),
+			Fields:  map[string]any{"amount": p.Fee.Amount.Minor(), "amount_currency": cur},
 		})
 	}
 	return ch
@@ -376,16 +256,40 @@ func (s *Service) ApplyConfirm(ctx context.Context, p ConfirmPlan) error {
 	return s.write(ctx, false, func(r app.Repos) error { return applyConfirm(ctx, r, p, s.clock) })
 }
 
-// CatchUp creates the pending transactions of every installment due through today, so a command
-// or the TUI starts with up-to-date pending rows. It is a no-op while the loans module is
-// disabled and idempotent, and returns how many transactions it created.
+// CatchUp gives every loan without one the recurrence that projects its installments from today
+// on, so a loan created by an import, or before projections existed, gets one too; the recurring
+// module then creates their pending transactions. It is a no-op while the loans module is disabled
+// and idempotent. It creates no transaction itself, so it returns 0.
 func (s *Service) CatchUp(ctx context.Context, enabled module.Set, today domain.Date) (int, error) {
 	if !enabled.Has(module.Loans) {
 		return 0, nil
 	}
-	p, err := s.PlanInstallments(ctx, enabled, "", today.String())
-	if err != nil {
+	var missing []domain.Loan
+	err := s.store.Read(ctx, func(r app.Repos) error {
+		loans, err := r.Loans().List(ctx)
+		if err != nil {
+			return fmt.Errorf("list loans: %w", err)
+		}
+		for _, loan := range loans {
+			recs, err := projections(ctx, r, loan.ID)
+			if err != nil {
+				return err
+			}
+			if len(recs) == 0 {
+				missing = append(missing, loan)
+			}
+		}
+		return nil
+	})
+	if err != nil || len(missing) == 0 {
 		return 0, err
 	}
-	return s.ApplyInstallments(ctx, p)
+	return 0, s.write(ctx, false, func(r app.Repos) error {
+		for _, loan := range missing {
+			if err := insertProjection(ctx, r, loan, today); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

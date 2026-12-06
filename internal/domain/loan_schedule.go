@@ -15,6 +15,8 @@ import (
 //
 // If a bankInstallment is provided (> 0), it overrides the computed constant
 // payment amount. This lets an imported schedule win over the computed one.
+// The loan's InstallmentFee is added to every installment as Fees, on top of
+// the payment: it changes neither principal nor interest.
 func ComputeSchedule(
 	l Loan,
 	fromDate Date,
@@ -44,7 +46,7 @@ func ComputeSchedule(
 		}
 	}
 
-	installments, err := buildInstallments(fromDate, capitalMinor, mRate, termMonths, R, cur)
+	installments, err := buildInstallments(fromDate, capitalMinor, mRate, termMonths, R, l.InstallmentFee.Minor(), cur)
 	if err != nil {
 		return Schedule{}, err
 	}
@@ -63,7 +65,7 @@ func ComputeSchedule(
 // Each period's principal is R minus that period's interest, clamped to
 // [0, remaining] so rounding of R never drives the residual capital negative;
 // the last installment always repays exactly what is left.
-func buildInstallments(fromDate Date, capitalMinor int64, mRate *big.Rat, termMonths int, R int64, cur Currency) ([]Installment, error) {
+func buildInstallments(fromDate Date, capitalMinor int64, mRate *big.Rat, termMonths int, R, fee int64, cur Currency) ([]Installment, error) {
 	remaining := capitalMinor
 	installments := make([]Installment, termMonths)
 
@@ -100,7 +102,7 @@ func buildInstallments(fromDate Date, capitalMinor int64, mRate *big.Rat, termMo
 
 		remaining -= principalMinor
 
-		inst, err := buildInstallment(dueDate, principalMinor, interestMinor, 0, remaining, cur)
+		inst, err := buildInstallment(dueDate, principalMinor, interestMinor, fee, remaining, cur)
 		if err != nil {
 			return nil, err
 		}

@@ -45,6 +45,11 @@ func (r recurrences) checkReferences(rec app.Recurrence) error {
 			return notFound("category", rec.CategoryID)
 		}
 	}
+	if rec.LoanID != 0 {
+		if _, ok := r.st.Loans[rec.LoanID]; !ok {
+			return notFound("loan", rec.LoanID)
+		}
+	}
 	return nil
 }
 

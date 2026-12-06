@@ -300,6 +300,9 @@ type Recurrence struct {
 	Start       domain.Date
 	End         domain.Date // zero means no end
 	NextDate    domain.Date
+	// LoanID is set when the recurrence projects the installments of that loan: its pending
+	// transactions are confirmed as installments, and the loan ends and replaces it on events.
+	LoanID domain.LoanID
 }
 
 // RecurrenceRepo stores recurrence templates and lists pending transactions created from them.

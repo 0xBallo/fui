@@ -29,15 +29,16 @@ func (r loanRepo) Insert(ctx context.Context, loan domain.Loan) (domain.Loan, er
 		return domain.Loan{}, err
 	}
 	row, err := r.repos.queries.InsertLoan(ctx, gen.InsertLoanParams{
-		Name:               norm.Name,
-		LiabilityAccountID: liabilityParam(norm.LiabilityAccountID),
-		Kind:               string(norm.Kind),
-		PrincipalMinor:     norm.Principal.Minor(),
-		Currency:           norm.Principal.Currency().Code(),
-		DisbursedOn:        norm.DisbursedOn.String(),
-		TermMonths:         int64(norm.TermMonths),
-		RateType:           string(norm.RateType),
-		DebitAccountID:     int64(norm.DebitAccount),
+		Name:                norm.Name,
+		LiabilityAccountID:  liabilityParam(norm.LiabilityAccountID),
+		Kind:                string(norm.Kind),
+		PrincipalMinor:      norm.Principal.Minor(),
+		Currency:            norm.Principal.Currency().Code(),
+		DisbursedOn:         norm.DisbursedOn.String(),
+		TermMonths:          int64(norm.TermMonths),
+		RateType:            string(norm.RateType),
+		DebitAccountID:      int64(norm.DebitAccount),
+		InstallmentFeeMinor: norm.InstallmentFee.Minor(),
 	})
 	if err != nil {
 		return domain.Loan{}, mapConstraint(err)
@@ -57,16 +58,17 @@ func (r loanRepo) Update(ctx context.Context, loan domain.Loan) error {
 		return err
 	}
 	changed, err := r.repos.queries.UpdateLoan(ctx, gen.UpdateLoanParams{
-		ID:                 int64(norm.ID),
-		Name:               norm.Name,
-		LiabilityAccountID: liabilityParam(norm.LiabilityAccountID),
-		Kind:               string(norm.Kind),
-		PrincipalMinor:     norm.Principal.Minor(),
-		Currency:           norm.Principal.Currency().Code(),
-		DisbursedOn:        norm.DisbursedOn.String(),
-		TermMonths:         int64(norm.TermMonths),
-		RateType:           string(norm.RateType),
-		DebitAccountID:     int64(norm.DebitAccount),
+		ID:                  int64(norm.ID),
+		Name:                norm.Name,
+		LiabilityAccountID:  liabilityParam(norm.LiabilityAccountID),
+		Kind:                string(norm.Kind),
+		PrincipalMinor:      norm.Principal.Minor(),
+		Currency:            norm.Principal.Currency().Code(),
+		DisbursedOn:         norm.DisbursedOn.String(),
+		TermMonths:          int64(norm.TermMonths),
+		RateType:            string(norm.RateType),
+		DebitAccountID:      int64(norm.DebitAccount),
+		InstallmentFeeMinor: norm.InstallmentFee.Minor(),
 	})
 	if err != nil {
 		return mapConstraint(err)
@@ -339,7 +341,14 @@ func toLoan(row gen.Loan) (domain.Loan, error) {
 	if err != nil {
 		return domain.Loan{}, fmt.Errorf("parse loan disbursed_on %q: %w", row.DisbursedOn, err)
 	}
+	var fee domain.Money
+	if row.InstallmentFeeMinor != 0 {
+		if fee, err = domain.NewMoney(row.InstallmentFeeMinor, cur); err != nil {
+			return domain.Loan{}, fmt.Errorf("parse loan installment fee: %w", err)
+		}
+	}
 	return domain.NewLoan(domain.Loan{
+		InstallmentFee:     fee,
 		ID:                 domain.LoanID(row.ID),
 		Name:               row.Name,
 		LiabilityAccountID: domain.AccountID(row.LiabilityAccountID.Int64),

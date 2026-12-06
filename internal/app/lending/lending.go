@@ -1,7 +1,7 @@
 // Package lending holds the use cases of loans and mortgages: adding a loan with a computed or
 // imported amortization schedule, showing schedules, recording events (new schedule versions),
-// generating pending installment transactions and confirming them into a principal transfer
-// plus interest/fee expenses. Loans belong to the loans module: every use case requires it.
+// projecting the installments still to pay as a recurrence the loan owns, and confirming or
+// linking payments into a principal transfer plus interest and fee expenses. Loans belong to the loans module: every use case requires it.
 //
 // A loan has a name (the one users type) and a liability account of kind loan, named after it,
 // whose balance is the remaining debt.
@@ -23,6 +23,9 @@ import (
 
 // EntityLoan is the Change.Entity of a loan.
 const EntityLoan = "loan"
+
+// EntityRecurrence is the Change.Entity of the recurrence that projects a loan's installments.
+const EntityRecurrence = "recurrence"
 
 // Config holds the user settings the use cases depend on.
 type Config struct {
@@ -191,16 +194,19 @@ type AddRequest struct {
 	Rate        string // annual percentage, e.g. "3,15"
 	Debit       string // account the installments are debited from
 	Installment string
+	Fee         string // collection fee added to every computed installment; empty means none
 	Imported    []domain.Installment
 }
 
-// AddPlan is the plan to store Loan, its liability Account and its first Schedule. Loan has no
-// liability account ID yet: ApplyAdd sets it once it has created Account.
+// AddPlan is the plan to store Loan, its liability Account, its first Schedule and the
+// Projection of its installments from today on. Loan has no liability account ID yet: ApplyAdd
+// sets it once it has created Account.
 type AddPlan struct {
 	app.Plan
-	Loan     domain.Loan
-	Account  domain.Account // ID is set on apply
-	Schedule domain.Schedule
+	Loan       domain.Loan
+	Account    domain.Account // ID is set on apply
+	Schedule   domain.Schedule
+	Projection *app.Recurrence // nil when no installment is due from today on; LoanID set on apply
 }
 
 // PlanAdd validates the request and builds the loan, its liability account (opening balance
@@ -253,6 +259,9 @@ func (s *Service) PlanAdd(ctx context.Context, enabled module.Set, req AddReques
 			"origin": string(sched.Origin), "installments": len(sched.Installments),
 		}
 		moneyFields(f, "principal", principal)
+		if !loan.InstallmentFee.IsZero() {
+			moneyFields(f, "installment_fee", loan.InstallmentFee)
+		}
 		out = AddPlan{
 			Plan: app.Plan{Changes: []app.Change{{
 				Op: app.OpCreate, Entity: EntityLoan, Fields: f,
@@ -260,9 +269,30 @@ func (s *Service) PlanAdd(ctx context.Context, enabled module.Set, req AddReques
 			}}},
 			Loan: loan, Account: acct, Schedule: sched,
 		}
-		return nil
+		return s.planProjection(&out, debit.Name)
 	})
 	return out, err
+}
+
+// planProjection adds to p the projection of the installments of its schedule due from today on.
+func (s *Service) planProjection(p *AddPlan, debit string) error {
+	today, err := s.today()
+	if err != nil {
+		return err
+	}
+	var upcoming []domain.Installment
+	for _, inst := range p.Schedule.Installments {
+		if !inst.Due.Before(today) {
+			upcoming = append(upcoming, inst)
+		}
+	}
+	rec, ok, err := newProjection(p.Loan, upcoming)
+	if err != nil || !ok {
+		return err
+	}
+	p.Projection = &rec
+	p.Changes = append(p.Changes, projectionChange(rec, debit))
+	return nil
 }
 
 // pendingLiability stands in for the liability account ID, which only exists once ApplyAdd has
@@ -292,10 +322,19 @@ func (s *Service) newLoan(req AddRequest, debit domain.Account) (domain.Loan, do
 	if err != nil {
 		return domain.Loan{}, 0, err
 	}
+	var fee domain.Money
+	if strings.TrimSpace(req.Fee) != "" {
+		if fee, err = s.amount(req.Fee, debit.Currency); err != nil {
+			return domain.Loan{}, 0, err
+		}
+		if fee.Sign() < 0 {
+			return domain.Loan{}, 0, invalid("fee", "the installment fee must not be negative")
+		}
+	}
 	loan, err := domain.NewLoan(domain.Loan{
 		Name: req.Name, LiabilityAccountID: pendingLiability,
 		Kind: kind, Principal: principal, DisbursedOn: disbursed, TermMonths: req.TermMonths,
-		RateType: rt, DebitAccount: debit.ID,
+		RateType: rt, DebitAccount: debit.ID, InstallmentFee: fee,
 	})
 	return loan, rate, err
 }
@@ -359,6 +398,13 @@ func (s *Service) ApplyAdd(ctx context.Context, p AddPlan) (Info, error) {
 		sched.LoanID = loan.ID
 		if err := r.Loans().AddScheduleVersion(ctx, sched); err != nil {
 			return fmt.Errorf("store schedule: %w", err)
+		}
+		if p.Projection != nil {
+			rec := *p.Projection
+			rec.LoanID = loan.ID
+			if _, err := r.Recurrences().Insert(ctx, rec); err != nil {
+				return fmt.Errorf("create projection: %w", err)
+			}
 		}
 		out = Info{Loan: loan, Account: acct}
 		return nil
@@ -433,11 +479,14 @@ type EventRequest struct {
 	Mode       string
 }
 
-// EventPlan is the plan to store Event and the new schedule version it produces.
+// EventPlan is the plan to store Event and the new schedule version it produces, and to restart
+// the projection of the installments from ProjectFrom: the later of the event date and today.
 type EventPlan struct {
 	app.Plan
-	Event    domain.LoanEvent
-	Schedule domain.Schedule
+	Event       domain.LoanEvent
+	Schedule    domain.Schedule
+	Loan        domain.Loan
+	ProjectFrom domain.Date
 }
 
 // PlanEvent computes the new schedule version from the event date; earlier installments are
@@ -460,6 +509,10 @@ func (s *Service) PlanEvent(ctx context.Context, enabled module.Set, req EventRe
 	if !kind.Valid() {
 		return EventPlan{}, invalid("kind", fmt.Sprintf("unknown event kind %q", req.Kind))
 	}
+	today, err := s.today()
+	if err != nil {
+		return EventPlan{}, err
+	}
 	var out EventPlan
 	err = s.store.Read(ctx, func(r app.Repos) error {
 		infos, err := loanInfos(ctx, r)
@@ -474,54 +527,70 @@ func (s *Service) PlanEvent(ctx context.Context, enabled module.Set, req EventRe
 		if err != nil {
 			return err
 		}
-		cur, err := r.Loans().ScheduleAt(ctx, info.Loan.ID, date)
-		if err != nil {
-			return fmt.Errorf("schedule at %s: %w", date, err)
-		}
-		if cur.ValidFrom == date {
-			return &domain.Error{
-				Code:    app.CodeAlreadyExists,
-				Message: fmt.Sprintf("a schedule version valid from %s already exists", date),
-			}
-		}
-		sched, err := domain.ApplyEvent(ev, cur, info.Loan)
-		if err != nil {
-			return err
-		}
-		f := map[string]any{
-			"loan": info.Loan.Name, "kind": string(kind), "date": date.String(),
-			"rate_bp": sched.Rate.BasisPoints(), "installments": len(sched.Installments),
-		}
-		out = EventPlan{
-			Plan: app.Plan{Changes: []app.Change{{
-				Op: app.OpCreate, Entity: "loan_event", Fields: f,
-				Summary: fmt.Sprintf("%s on loan %q from %s: new schedule at %s", kind, info.Loan.Name, date, sched.Rate),
-			}}},
-			Event: ev, Schedule: sched,
-		}
-		return nil
+		out, err = planEvent(ctx, r, info.Loan, ev, today)
+		return err
 	})
 	return out, err
 }
 
-// ApplyEvent stores the event and the new schedule version.
-func (s *Service) ApplyEvent(ctx context.Context, p EventPlan) error {
-	return s.write(ctx, false, func(r app.Repos) error {
-		if err := dropPendingAfter(ctx, r, p.Event.LoanID, p.Event.EventDate); err != nil {
-			return err
+// planEvent computes the schedule version ev produces on loan.
+func planEvent(ctx context.Context, r app.Repos, loan domain.Loan, ev domain.LoanEvent, today domain.Date) (EventPlan, error) {
+	date := ev.EventDate
+	cur, err := r.Loans().ScheduleAt(ctx, loan.ID, date)
+	if err != nil {
+		return EventPlan{}, fmt.Errorf("schedule at %s: %w", date, err)
+	}
+	if cur.ValidFrom == date {
+		return EventPlan{}, &domain.Error{
+			Code:    app.CodeAlreadyExists,
+			Message: fmt.Sprintf("a schedule version valid from %s already exists", date),
 		}
-		if _, err := r.Loans().InsertEvent(ctx, p.Event); err != nil {
-			return fmt.Errorf("store event: %w", err)
-		}
-		if err := r.Loans().AddScheduleVersion(ctx, p.Schedule); err != nil {
-			return fmt.Errorf("store schedule: %w", err)
-		}
-		return nil
-	})
+	}
+	sched, err := domain.ApplyEvent(ev, cur, loan)
+	if err != nil {
+		return EventPlan{}, err
+	}
+	f := map[string]any{
+		"loan": loan.Name, "kind": string(ev.Kind), "date": date.String(),
+		"rate_bp": sched.Rate.BasisPoints(), "installments": len(sched.Installments),
+	}
+	from := date
+	if from.Before(today) {
+		from = today
+	}
+	return EventPlan{
+		Plan: app.Plan{Changes: []app.Change{{
+			Op: app.OpCreate, Entity: "loan_event", Fields: f,
+			Summary: fmt.Sprintf("%s on loan %q from %s: new schedule at %s", ev.Kind, loan.Name, date, sched.Rate),
+		}, {
+			Op: app.OpUpdate, Entity: EntityRecurrence,
+			Fields:  map[string]any{"loan": loan.Name, "from": from.String()},
+			Summary: fmt.Sprintf("restart the installment projection of loan %q from %s", loan.Name, from),
+		}}},
+		Event: ev, Schedule: sched, Loan: loan, ProjectFrom: from,
+	}, nil
 }
 
-// dropPendingAfter deletes the unconfirmed installment transactions due after date: the new
-// schedule version replaces them, and catch-up recreates them from it.
+// ApplyEvent stores the event and the new schedule version, and restarts the projection.
+func (s *Service) ApplyEvent(ctx context.Context, p EventPlan) error {
+	return s.write(ctx, false, func(r app.Repos) error { return applyEvent(ctx, r, p) })
+}
+
+func applyEvent(ctx context.Context, r app.Repos, p EventPlan) error {
+	if err := dropPendingAfter(ctx, r, p.Event.LoanID, p.Event.EventDate); err != nil {
+		return err
+	}
+	if _, err := r.Loans().InsertEvent(ctx, p.Event); err != nil {
+		return fmt.Errorf("store event: %w", err)
+	}
+	if err := r.Loans().AddScheduleVersion(ctx, p.Schedule); err != nil {
+		return fmt.Errorf("store schedule: %w", err)
+	}
+	return replaceProjection(ctx, r, p.Loan, p.ProjectFrom)
+}
+
+// dropPendingAfter deletes the unconfirmed transactions linked to installments due after date:
+// the new schedule version replaces them. Only archives from before projections have them.
 func dropPendingAfter(ctx context.Context, r app.Repos, loanID domain.LoanID, date domain.Date) error {
 	loan, err := r.Loans().Get(ctx, loanID)
 	if err != nil {
