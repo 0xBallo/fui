@@ -37,6 +37,7 @@ modules.
 | `fui add AMOUNT DESC... -c CATEGORY -a ACCOUNT [--payee P] [--tag T]` | Add one transaction, default date today |
 | `fui tx list / show / edit / rm` | List and change transactions; `tx edit` also takes `--payee`, `--tag`, `--untag` |
 | `fui tx search TEXT` | Search transactions by case/accent-insensitive partial text |
+| `fui tx link ID ID` | Link two existing transactions on different accounts as one transfer (undoable) |
 | `fui transfer AMOUNT --from A --to B` | Move money between two accounts (`--dest-amount` is required across currencies, `--fee` is always allowed) |
 | `fui account add / list / show / edit / archive` | Manage accounts and see balances; kinds include `wallet` (needs the `crypto` module) |
 | `fui category add / list / rename / merge / rm` | Manage categories |
