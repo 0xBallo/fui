@@ -320,16 +320,17 @@ Ogni import passa da un connettore: FUI ne include alcuni e permette di aggiunge
 | DATA CONT. | `date` | Data Excel convertita in YYYY-MM-DD |
 | DATA VAL. | `value_date` | Come sopra; può precedere la data contabile |
 | CAUSALE | `kind` | Vedi tabella delle causali; conservata anche in `raw` |
-| DESCRIZIONE | `description`, `payee`, `counterparty_iban` | Spazi normalizzati; beneficiario dal testo dopo "A Favore" o "Ord:"; IBAN della controparte se presente |
+| DESCRIZIONE | `description`, `payee`, `counterparty_iban` | Spazi normalizzati, causale se vuota; beneficiario dal testo dopo "A Favore" o "Ord:" fino al primo campo bancario (Iban, Bic:, Codice Mandato, Comm., Caus:, ...); IBAN della controparte se presente |
 | IMPORTO (€) | `amount` | Già con segno; moltiplicato per 100 e arrotondato; valuta EUR |
 | nessuna | `id` | Codice dell'operazione presente nella descrizione (Bon. Ist., Bon. Sepa, Addebito Sdd N.); in mancanza, sha256 di date, causale, descrizione, importo e indice tra righe identiche |
 
 | Causale | `kind` | Note |
 | --- | --- | --- |
-| Bonifico In Entrata | transfer | Entrata, salvo che l'ordinante sia un conto dell'utente |
-| Bonifico Estero In Uscita, Pagamento Istantaneo | transfer | Se l'IBAN del beneficiario appartiene a un conto dell'utente, FUI propone di collegarlo come trasferimento |
+| Bonifico In Entrata | other | Entrata; transfer solo se l'ordinante è l'intestatario del conto (nome in qualsiasi ordine) o l'IBAN è quello del conto |
+| Bonifico Estero In Uscita, Pagamento Istantaneo | transfer | Solo se il beneficiario è l'intestatario del conto (nome in qualsiasi ordine) o l'IBAN è quello del conto; altrimenti payment (uscita). Se l'IBAN del beneficiario appartiene a un conto dell'utente, FUI propone di collegarlo come trasferimento |
 | Addebito Diretto Sdd | payment | Il codice mandato aiuta a riconoscere le ricorrenze |
-| Trasferimento A / Da Linea Libera | transfer | Spostamento automatico verso il deposito Linea Libera: il connettore genera anche il movimento opposto sul conto `widiba-linea-libera`, con lo stesso valore di `transfer` |
+| Trasferimento A / Da Linea Libera, Trasferimento A Linea Libera, Trasferimento Da Linea Libera | transfer | Spostamento verso o dal deposito Linea Libera: il connettore genera anche il movimento opposto sul conto `widiba-linea-libera`, con lo stesso valore di `transfer` |
+| Apertura Linea Vincolata, Liquidazione Linea Vincolata | transfer | Capitale vincolato e svincolato: il connettore genera anche il movimento opposto sul conto `widiba-linee-vincolate`; gli interessi (Liquidazione Interessi Linea Vincolata) restano sul conto |
 | Rimborso Titoli E/o Fondi Comuni | investment | Vendita di quote di fondi; resta una transazione di natura `investment` sul conto, non un'operazione su titolo |
 | Altre causali | other | Da mappare quando compaiono |
 

@@ -30,10 +30,22 @@ var (
 
 	payeeAFavoreRegex = regexp.MustCompile(`(?i)A\s*Favore\s*[:\-]?\s*([^\n;]+)`)
 	payeeOrdRegex     = regexp.MustCompile(`(?i)\bOrd:\s*([^\n;]+)`)
+	// Widiba appends bank fields after the payee name, so the name ends at the first of them.
+	payeeStopRegex = regexp.MustCompile(`(?i)\s+(?:Iban\b|Bic:|Codice\s+Mandato\b|Comm\.|Caus:|Ind:|Inf:|Ben\.fin:|Importo\b)`)
+)
+
+// Refs and names of the Widiba deposits fed only by the checking account: their movements are
+// mirrored from the checking export, since the bank exports them in different layouts.
+const (
+	lineaLiberaRef     = "widiba-linea-libera"
+	lineaLiberaName    = "Widiba Linea Libera"
+	lineeVincolateRef  = "widiba-linee-vincolate"
+	lineeVincolateName = "Widiba Linee Vincolate"
 )
 
 type widibaSummary struct {
 	iban    string
+	holder  string
 	opening int64
 	closing int64
 }
@@ -135,6 +147,8 @@ func parseSummary(rows [][]string) (widibaSummary, error) {
 
 			lowered := strings.ToLower(label)
 			switch {
+			case (lowered == "di" || lowered == "intestatario") && summary.holder == "":
+				summary.holder = firstNonEmpty(row[col+1:])
 			case strings.Contains(lowered, "saldo iniziale"):
 				amount, ok := firstAmountFromCells(row[col+1:])
 				if ok {
@@ -158,6 +172,15 @@ func parseSummary(rows [][]string) (widibaSummary, error) {
 		return widibaSummary{}, fmt.Errorf("cannot extract opening/final balances from summary")
 	}
 	return summary, nil
+}
+
+func firstNonEmpty(cells []string) string {
+	for _, cell := range cells {
+		if value := normalizeSpaces(cell); value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func firstAmountFromCells(cells []string) (int64, bool) {
@@ -234,6 +257,10 @@ func parseMovementRow(
 
 	causale := normalizeSpaces(raw["causale"])
 	description := normalizeSpaces(raw["description"])
+	if description == "" {
+		// Some rows (e.g. the statement stamp duty) carry only the causale.
+		description = causale
+	}
 	id := widibaMovementID(date, causale, description, amount, fallbackIDIndex)
 
 	return widibaMovement{
@@ -259,9 +286,10 @@ func materializeWidiba(
 ) widibaResult {
 	mainRef := "widiba-" + accountSuffix(summary.iban)
 	errors := append([]fuiproto.ErrorRecord{}, parseErrors...)
-	transactions, lineaLiberaUsed, latestDate, sumAmounts := materializeMovementRecords(mainRef, movements, since)
+	classifyBankTransfers(summary, movements)
+	transactions, depositsUsed, latestDate, sumAmounts := materializeMovementRecords(mainRef, movements, since)
 	errors = append(errors, summaryMismatchError(summary, sumAmounts)...)
-	accounts := widibaAccounts(summary, lineaLiberaUsed)
+	accounts := widibaAccounts(summary, depositsUsed)
 
 	if latestDate == "" {
 		latestDate = fallbackLatestDate(movements)
@@ -286,9 +314,9 @@ func materializeMovementRecords(
 	mainRef string,
 	movements []widibaMovement,
 	since *string,
-) ([]fuiproto.Record, bool, string, int64) {
+) ([]fuiproto.Record, map[string]bool, string, int64) {
 	transactions := make([]fuiproto.Record, 0)
-	lineaLiberaUsed := false
+	depositsUsed := map[string]bool{}
 	latestDate := ""
 	sumAmounts := int64(0)
 
@@ -301,15 +329,15 @@ func materializeMovementRecords(
 		transactions = append(transactions, widibaTransaction(mainRef, movement, ""))
 		latestDate = maxDate(latestDate, movement.date)
 
-		if isLineaLibera(movement.causale) {
-			lineaLiberaUsed = true
-			transferID := "linea-libera-" + movement.id
+		if depositRef, ok := internalDepositRef(movement.causale); ok {
+			depositsUsed[depositRef] = true
+			transferID := strings.TrimPrefix(depositRef, "widiba-") + "-" + movement.id
 			transactions[len(transactions)-1].Transaction.Transfer = transferID
-			transactions = append(transactions, widibaTransferCounterpart(movement, transferID))
+			transactions = append(transactions, widibaTransferCounterpart(depositRef, movement, transferID))
 		}
 	}
 
-	return transactions, lineaLiberaUsed, latestDate, sumAmounts
+	return transactions, depositsUsed, latestDate, sumAmounts
 }
 
 func summaryMismatchError(summary widibaSummary, sumAmounts int64) []fuiproto.ErrorRecord {
@@ -330,7 +358,7 @@ func summaryMismatchError(summary widibaSummary, sumAmounts int64) []fuiproto.Er
 	}
 }
 
-func widibaAccounts(summary widibaSummary, lineaLiberaUsed bool) []fuiproto.AccountRecord {
+func widibaAccounts(summary widibaSummary, depositsUsed map[string]bool) []fuiproto.AccountRecord {
 	mainAccount := fuiproto.AccountRecord{
 		Ref:      "widiba-" + accountSuffix(summary.iban),
 		Name:     "Widiba " + accountSuffix(summary.iban),
@@ -340,13 +368,19 @@ func widibaAccounts(summary widibaSummary, lineaLiberaUsed bool) []fuiproto.Acco
 	}
 
 	accounts := []fuiproto.AccountRecord{mainAccount}
-	if lineaLiberaUsed {
-		accounts = append(accounts, fuiproto.AccountRecord{
-			Ref:      "widiba-linea-libera",
-			Name:     "Widiba Linea Libera",
-			Currency: "EUR",
-			Kind:     fuiproto.AccountKindSavings,
-		})
+	deposits := []struct{ ref, name string }{
+		{lineaLiberaRef, lineaLiberaName},
+		{lineeVincolateRef, lineeVincolateName},
+	}
+	for _, deposit := range deposits {
+		if depositsUsed[deposit.ref] {
+			accounts = append(accounts, fuiproto.AccountRecord{
+				Ref:      deposit.ref,
+				Name:     deposit.name,
+				Currency: "EUR",
+				Kind:     fuiproto.AccountKindSavings,
+			})
+		}
 	}
 	return accounts
 }
@@ -372,12 +406,12 @@ func widibaTransaction(accountRef string, movement widibaMovement, transfer stri
 	}
 }
 
-func widibaTransferCounterpart(movement widibaMovement, transferID string) fuiproto.Record {
+func widibaTransferCounterpart(depositRef string, movement widibaMovement, transferID string) fuiproto.Record {
 	return fuiproto.Record{
 		Type: fuiproto.RecordTypeTransaction,
 		Transaction: &fuiproto.TransactionRecord{
-			Account:     "widiba-linea-libera",
-			ID:          movement.id + "-linea-libera",
+			Account:     depositRef,
+			ID:          movement.id + "-" + strings.TrimPrefix(depositRef, "widiba-"),
 			Date:        movement.date,
 			ValueDate:   movement.valueDate,
 			Amount:      -movement.amount,
@@ -707,6 +741,9 @@ func extractPayee(description string) string {
 
 func trimPayee(value string) string {
 	payee := normalizeSpaces(value)
+	if loc := payeeStopRegex.FindStringIndex(payee); loc != nil {
+		payee = payee[:loc[0]]
+	}
 	if iban := extractFirstIBAN(payee); iban != "" {
 		payee = strings.TrimSpace(strings.Replace(payee, iban, "", 1))
 	}
@@ -723,7 +760,8 @@ func widibaKind(causale string) fuiproto.TransactionKind {
 		return fuiproto.TransactionKindTransfer
 	case "addebito diretto sdd":
 		return fuiproto.TransactionKindPayment
-	case "trasferimento a / da linea libera":
+	case "trasferimento a / da linea libera", "trasferimento a linea libera", "trasferimento da linea libera",
+		"apertura linea vincolata", "liquidazione linea vincolata":
 		return fuiproto.TransactionKindTransfer
 	case "rimborso titoli e/o fondi comuni":
 		return fuiproto.TransactionKindInvestment
@@ -732,8 +770,54 @@ func widibaKind(causale string) fuiproto.TransactionKind {
 	}
 }
 
-func isLineaLibera(causale string) bool {
-	return normalizeSpaces(strings.ToLower(causale)) == "trasferimento a / da linea libera"
+// classifyBankTransfers keeps the transfer kind only for bank transfers whose counterparty is the
+// account holder: reports leave transfers out of income and expenses, so a bonifico to or from a
+// third party (salary, rent, a friend) must count as one.
+func classifyBankTransfers(summary widibaSummary, movements []widibaMovement) {
+	if summary.holder == "" {
+		return
+	}
+	for i := range movements {
+		movement := &movements[i]
+		if movement.kind != fuiproto.TransactionKindTransfer {
+			continue
+		}
+		if _, internal := internalDepositRef(movement.causale); internal {
+			continue
+		}
+		if sameName(movement.payee, summary.holder) || strings.EqualFold(movement.counterpartyIBAN, summary.iban) {
+			continue
+		}
+		movement.kind = fuiproto.TransactionKindOther
+		if movement.amount < 0 {
+			movement.kind = fuiproto.TransactionKindPayment
+		}
+	}
+}
+
+// sameName compares two person names ignoring case and word order, since Widiba writes the
+// holder as "Surname Name" and the payee as either order.
+func sameName(a, b string) bool {
+	words := func(s string) []string {
+		fields := strings.Fields(strings.ToLower(s))
+		sort.Strings(fields)
+		return fields
+	}
+	wa, wb := words(a), words(b)
+	return len(wa) > 0 && strings.Join(wa, " ") == strings.Join(wb, " ")
+}
+
+// internalDepositRef returns the ref of the deposit on the other side of a checking movement
+// that only moves money between the user's own Widiba accounts.
+func internalDepositRef(causale string) (string, bool) {
+	switch normalizeSpaces(strings.ToLower(causale)) {
+	case "trasferimento a / da linea libera", "trasferimento a linea libera", "trasferimento da linea libera":
+		return lineaLiberaRef, true
+	case "apertura linea vincolata", "liquidazione linea vincolata":
+		return lineeVincolateRef, true
+	default:
+		return "", false
+	}
 }
 
 func widibaMovementID(
